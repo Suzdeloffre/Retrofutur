@@ -93,7 +93,6 @@ fun RetroLauncherScreen(
     onOpenMp3: () -> Unit,
     onOpenTransportSncf: () -> Unit,
     onOpenTransportOptymo: () -> Unit,
-    onOpenSystemHome: () -> Unit,
     onOpenHomeSettings: () -> Unit,
     onOpenLock: () -> Unit
 ) {
@@ -125,14 +124,6 @@ fun RetroLauncherScreen(
     val pagerState = rememberPagerState(pageCount = { 3 })
     val pagerScope = rememberCoroutineScope()
     val pageLabels = listOf("ACCUEIL", "PLANNING", "TRANSPORT")
-    var showHomeConfirm by remember { mutableStateOf(false) }
-    var showHomeHint by remember { mutableStateOf(false) }
-    LaunchedEffect(showHomeHint) {
-        if (showHomeHint) {
-            delay(2_500)
-            showHomeHint = false
-        }
-    }
 
     Box(
         modifier = Modifier
@@ -161,7 +152,8 @@ fun RetroLauncherScreen(
                     when (page) {
                         0 -> HomePage(
                             terminalGreen, panelDark, batteryState, networkState, alerts,
-                            onOpenSms, onOpenDiscord, onOpenWhatsApp, onOpenDialer, onOpenCamera, onOpenMp3
+                            onOpenSms, onOpenDiscord, onOpenWhatsApp, onOpenDialer, onOpenCamera, onOpenMp3,
+                            onOpenHomeSettings, onOpenLock
                         )
                         1 -> PlanningPage(terminalGreen, panelDark, todoState, todoVm)
                         else -> TransportPage(
@@ -193,52 +185,7 @@ fun RetroLauncherScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
-
-            RetroPanel(panelDark, terminalGreen, modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    RetroBottomIconButton("⚙", terminalGreen, onOpenHomeSettings)
-                    // Back to the system launcher: long press + confirmation (no accidental exit)
-                    RetroBottomIconButton(
-                        icon = "🏠",
-                        color = terminalGreen,
-                        onClick = { showHomeHint = true },
-                        onLongClick = { showHomeConfirm = true }
-                    )
-                    RetroBottomIconButton("🔒", terminalGreen, onOpenLock)
-                }
-                if (showHomeHint) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "> appui long sur 🏠 pour quitter",
-                        color = terminalGreen.copy(alpha = 0.8f),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
         }
-    }
-
-    if (showHomeConfirm) {
-        RetroConfirmDialog(
-            terminalGreen = terminalGreen,
-            panelDark = panelDark,
-            title = "[ QUITTER RETROFUTUR ? ]",
-            message = "> revenir à l'écran d'accueil du système ?",
-            confirmLabel = "> CONFIRMER",
-            onConfirm = {
-                showHomeConfirm = false
-                onOpenSystemHome()
-            },
-            onDismiss = { showHomeConfirm = false }
-        )
     }
 
     // Dialog d'ajout de tâche
@@ -265,7 +212,9 @@ private fun ColumnScope.HomePage(
     onOpenWhatsApp: () -> Unit,
     onOpenDialer: () -> Unit,
     onOpenCamera: () -> Unit,
-    onOpenMp3: () -> Unit
+    onOpenMp3: () -> Unit,
+    onOpenHomeSettings: () -> Unit,
+    onOpenLock: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -298,9 +247,21 @@ private fun ColumnScope.HomePage(
 
     Spacer(modifier = Modifier.height(10.dp))
 
+    // Clock + the two system buttons next to it
     RetroPanel(panelDark, terminalGreen, modifier = Modifier.fillMaxWidth()) {
-        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
             AnalogClock(terminalGreen)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                RetroBottomIconButton("⚙", terminalGreen, onOpenHomeSettings)
+                RetroBottomIconButton("🔒", terminalGreen, onOpenLock)
+            }
         }
     }
 

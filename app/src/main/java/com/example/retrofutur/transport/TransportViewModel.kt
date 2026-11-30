@@ -1,16 +1,17 @@
 package com.example.retrofutur.transport
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.retrofutur.transport.TransportGtfsRepository.normalizeSearch
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.Normalizer
-import java.util.Calendar
+import java.time.LocalDate
+import java.time.LocalTime
 
 // --- UI models ---
 
@@ -43,7 +44,15 @@ data class OptymoRowUi(
 
 // --- ViewModel ---
 
-class TransportViewModel : ViewModel() {
+/** Timetable sources (open data). */
+private const val SNCF_GTFS_URL =
+    "https://eu.ftp.opendatasoft.com/sncf/plandata/Export_OpenData_SNCF_GTFS_NewTripId.zip"
+
+/** Permanent data.gouv.fr link: always redirects to the latest Optymo file (the dated URL broke). */
+private const val OPTYMO_GTFS_URL =
+    "https://www.data.gouv.fr/fr/datasets/r/797c424e-7d28-4e65-84f6-6677e47d8a6e"
+
+class TransportViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _sncf = MutableStateFlow(SncfUiState())
     val sncf: StateFlow<SncfUiState> = _sncf.asStateFlow()
@@ -51,34 +60,41 @@ class TransportViewModel : ViewModel() {
     private val _optymo = MutableStateFlow(OptymoUiState())
     val optymo: StateFlow<OptymoUiState> = _optymo.asStateFlow()
 
-    // Cache en mémoire (survit aux recompositions, pas aux process kills)
+    // Parsed timetables of the day (kept in memory, reloaded after midnight)
     private var sncfFeed: TransportFeedData? = null
     private var optymoFeed: TransportFeedData? = null
+
+    private val busStops = listOf(
+        StopSpec("Gare", listOf("Gare", "Gare Centrale"), listOf("gare")),
+        StopSpec("Faubourg de Lyon", listOf("Faubourg de Lyon", "Faubourg Lyon"), listOf("faubourg de lyon", "faubourg lyon", "faubourg")),
+        StopSpec("IUT", listOf("IUT"), listOf("iut")),
+        StopSpec("Mairie Valdoie", listOf("Mairie Valdoie", "Valdoie"), listOf("mairie valdoie", "valdoie")),
+    )
 
     init {
         loadSncf()
         loadOptymo()
     }
 
-    // Appelé par le tick de 30s depuis l'UI — recalcul uniquement sur Dispatchers.Default
+    /** Called every 30 s by the screen: recomputes the next departures, reloads after midnight. */
     fun refreshDepartures() {
+        val today = LocalDate.now()
         val now = currentSecondsOfDay()
-        val sncfData = sncfFeed
-        val optymoData = optymoFeed
-        if (sncfData != null) viewModelScope.launch { computeSncf(sncfData, now) }
-        if (optymoData != null) viewModelScope.launch { computeOptymo(optymoData, now) }
+        sncfFeed?.let { feed ->
+            if (feed.serviceDate != today) loadSncf() else viewModelScope.launch { computeSncf(feed, now) }
+        }
+        optymoFeed?.let { feed ->
+            if (feed.serviceDate != today) loadOptymo() else viewModelScope.launch { computeOptymo(feed, now) }
+        }
     }
 
     private fun loadSncf() = viewModelScope.launch {
         _sncf.value = SncfUiState(isLoading = true)
         runCatching {
-            val feed = withContext(Dispatchers.IO) {
-                // Add small delay to prevent starvation
-                delay(50)
-                TransportGtfsRepository.loadFeed(
-                    "https://eu.ftp.opendatasoft.com/sncf/plandata/Export_OpenData_SNCF_GTFS_NewTripId.zip"
-                )
-            }
+            val archive = TransportGtfsRepository.cachedArchive(getApplication<Application>().cacheDir, SNCF_GTFS_URL, "sncf")
+            val feed = TransportGtfsRepository.loadFeed(archive, keepStop = { stop ->
+                TrainJourneys.isBesanconViotte(stop.name) || TrainJourneys.isBelfortVille(stop.name)
+            })
             sncfFeed = feed
             computeSncf(feed, currentSecondsOfDay())
         }.onFailure { e ->
@@ -89,13 +105,12 @@ class TransportViewModel : ViewModel() {
     private fun loadOptymo() = viewModelScope.launch {
         _optymo.value = OptymoUiState(isLoading = true)
         runCatching {
-            val feed = withContext(Dispatchers.IO) {
-                // Add small delay to prevent starvation
-                delay(50)
-                TransportGtfsRepository.loadFeed(
-                    "https://static.data.gouv.fr/resources/arrets-circuits-et-horaires-du-reseau-optymo-de-belfort/20260213-085833/gtfs.zip"
-                )
-            }
+            val archive = TransportGtfsRepository.cachedArchive(getApplication<Application>().cacheDir, OPTYMO_GTFS_URL, "optymo")
+            val keywords = busStops.flatMap { it.keywords + it.aliases }.map { it.normalizeSearch() }
+            val feed = TransportGtfsRepository.loadFeed(archive, keepStop = { stop ->
+                val name = stop.name.normalizeSearch()
+                keywords.any { name.contains(it) }
+            })
             optymoFeed = feed
             computeOptymo(feed, currentSecondsOfDay())
         }.onFailure { e ->
@@ -103,106 +118,67 @@ class TransportViewModel : ViewModel() {
         }
     }
 
-    // Tout le filtrage lourd se fait ici — sur Dispatchers.Default (CPU), pas sur Main
-    private suspend fun computeSncf(feed: TransportFeedData, nowSeconds: Int) =
-        withContext(Dispatchers.Default) {
-            val until = nowSeconds + 3600
-            val departures = feed.stops
-                .filter { isSncfTargetStation(it.name) }
-                .flatMap { stop ->
-                    TransportGtfsRepository.departuresForStopWindow(
-                        feedData = feed,
-                        stopId = stop.id,
-                        fromSeconds = nowSeconds,
-                        toSeconds = until,
-                        allowedRoutes = emptySet(),
-                        limit = 50,
-                    )
-                }
-                .filter { isSncfCommuteTrip(it) }
-                .distinctBy {
-                    it.originDepartureTime + it.destinationArrivalTime +
-                        it.originStopName + it.destinationStopName
-                }
-                .sortedBy { it.sortKey }
-                .take(12)
-                .map { d ->
-                    SncfDepartureUi(
-                        originName = formatSncfStationName(d.originStopName),
-                        originTime = d.originDepartureTime,
-                        destinationName = formatSncfStationName(d.destinationStopName),
-                        destinationTime = d.destinationArrivalTime,
-                    )
-                }
-
-            _sncf.value = SncfUiState(isLoading = false, departures = departures)
-        }
-
-    private suspend fun computeOptymo(feed: TransportFeedData, nowSeconds: Int) =
-        withContext(Dispatchers.Default) {
-            val until = nowSeconds + 3600
-            val routeFilter = setOf("1", "2", "3")
-            val stopSpecs = listOf(
-                StopSpec("Gare", listOf("Gare", "Gare Centrale"), listOf("gare")),
-                StopSpec("Faubourg de Lyon", listOf("Faubourg de Lyon", "Faubourg Lyon"), listOf("faubourg de lyon", "faubourg lyon", "faubourg")),
-                StopSpec("IUT", listOf("IUT"), listOf("iut")),
-                StopSpec("Mairie Valdoie", listOf("Mairie Valdoie", "Valdoie"), listOf("mairie valdoie", "valdoie")),
-            )
-
-            val departuresByTab = stopSpecs.associate { spec ->
-                val stops = buildList {
-                    TransportGtfsRepository.findStopByAliases(feed, spec.aliases)?.let { add(it) }
-                    spec.keywords.forEach { kw ->
-                        addAll(TransportGtfsRepository.findStopsByKeyword(feed, kw))
-                    }
-                }.distinctBy { it.id }
-
-                val raw = stops.flatMap { stop ->
-                    TransportGtfsRepository.departuresForStopWindow(
-                        feedData = feed,
-                        stopId = stop.id,
-                        fromSeconds = nowSeconds,
-                        toSeconds = until,
-                        allowedRoutes = emptySet(),
-                        limit = 20,
-                    )
-                }.sortedBy { it.sortKey }
-
-                val filtered = raw.filter { matchesOptymoRoute(it.routeLabel, routeFilter) }
-                val rows = (if (filtered.isNotEmpty()) filtered else raw)
-                    .take(12)
-                    .map { d ->
-                        OptymoRowUi(
-                            stopName = d.stopName,
-                            time = d.departureTime,
-                            route = d.routeLabel,
-                            headsign = d.headsign,
-                        )
-                    }
-
-                spec.label to rows
+    /** Next trains between Besançon Viotte and Belfort-Ville (both directions), for the rest of the day. */
+    private suspend fun computeSncf(feed: TransportFeedData, nowSeconds: Int) = withContext(Dispatchers.Default) {
+        val journeys = TrainJourneys.between(
+            feed,
+            isStationA = TrainJourneys::isBesanconViotte,
+            isStationB = TrainJourneys::isBelfortVille,
+            fromSeconds = nowSeconds,
+            limit = 6,
+        )
+        _sncf.value = SncfUiState(
+            isLoading = false,
+            departures = journeys.map { j ->
+                SncfDepartureUi(
+                    originName = formatSncfStationName(j.fromName),
+                    originTime = j.departureTime,
+                    destinationName = formatSncfStationName(j.toName),
+                    destinationTime = j.arrivalTime,
+                )
             }
+        )
+    }
 
-            _optymo.value = OptymoUiState(isLoading = false, departuresByTab = departuresByTab)
+    /** Next buses (lines 1, 2, 3 first) at each followed stop, within the next hour. */
+    private suspend fun computeOptymo(feed: TransportFeedData, nowSeconds: Int) = withContext(Dispatchers.Default) {
+        val until = nowSeconds + 3600
+        val routeFilter = setOf("1", "2", "3")
+
+        val departuresByTab = busStops.associate { spec ->
+            val stops = buildList {
+                TransportGtfsRepository.findStopByAliases(feed, spec.aliases)?.let { add(it) }
+                spec.keywords.forEach { kw -> addAll(TransportGtfsRepository.findStopsByKeyword(feed, kw)) }
+            }.distinctBy { it.id }
+
+            val raw = stops.flatMap { stop ->
+                TransportGtfsRepository.departuresForStopWindow(
+                    feedData = feed,
+                    stopId = stop.id,
+                    fromSeconds = nowSeconds,
+                    toSeconds = until,
+                    allowedRoutes = emptySet(),
+                    limit = 20,
+                )
+            }.sortedBy { it.sortKey }
+
+            val filtered = raw.filter { matchesOptymoRoute(it.routeLabel, routeFilter) }
+            val rows = (filtered.ifEmpty { raw })
+                .map { d -> OptymoRowUi(d.stopName, d.departureTime.take(5), d.routeLabel, d.headsign) }
+                .distinctBy { Triple(it.time, it.route, it.headsign) } // same bus at two nearby stops: once
+                .take(8)
+
+            spec.label to rows
         }
 
-    // --- helpers (déplacés hors Compose) ---
-
-    private fun isSncfTargetStation(name: String): Boolean {
-        val n = name.normalizeSearch()
-        return n.contains("besancon viotte") || n.contains("belfort ville")
+        _optymo.value = OptymoUiState(isLoading = false, departuresByTab = departuresByTab)
     }
 
-    private fun isSncfCommuteTrip(d: TransportDeparture): Boolean {
-        val o = d.originStopName.normalizeSearch()
-        val dest = d.destinationStopName.normalizeSearch()
-        return (o.contains("besancon viotte") || dest.contains("besancon viotte")) &&
-            (o.contains("belfort ville") || dest.contains("belfort ville"))
-    }
+    // --- helpers ---
 
     private fun formatSncfStationName(raw: String): String = when {
-        raw.normalizeSearch().contains("besancon viotte") -> "Besançon Viotte"
-        raw.normalizeSearch().contains("belfort ville") -> "Belfort-ville"
+        TrainJourneys.isBesanconViotte(raw) -> "Besançon Viotte"
+        TrainJourneys.isBelfortVille(raw) -> "Belfort-ville"
         else -> raw
     }
 
@@ -214,13 +190,6 @@ class TransportViewModel : ViewModel() {
         return "\\d+".toRegex().findAll(n).any { it.value in allowed }
     }
 
-    private fun String.normalizeSearch(): String =
-        Normalizer.normalize(this, Normalizer.Form.NFD)
-            .replace("\\p{Mn}+".toRegex(), "")
-            .lowercase()
-            .replace("[^a-z0-9]+".toRegex(), " ")
-            .trim()
-
     private data class StopSpec(
         val label: String,
         val aliases: List<String>,
@@ -229,6 +198,6 @@ class TransportViewModel : ViewModel() {
 }
 
 private fun currentSecondsOfDay(): Int {
-    val c = Calendar.getInstance()
-    return c.get(Calendar.HOUR_OF_DAY) * 3600 + c.get(Calendar.MINUTE) * 60 + c.get(Calendar.SECOND)
+    val t = LocalTime.now()
+    return t.hour * 3600 + t.minute * 60 + t.second
 }

@@ -2,85 +2,198 @@ package com.example.retrofutur.transport
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.BufferedReader
-import java.io.BufferedInputStream
-import java.io.InputStreamReader
+import java.io.File
+import java.net.HttpURLConnection
 import java.net.URL
 import java.text.Normalizer
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.LinkedHashMap
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
-import java.util.zip.ZipInputStream
+import java.util.zip.ZipFile
 
+/**
+ * Reads GTFS timetables (SNCF, Optymo).
+ *
+ * - The archive is downloaded to the cache (once a day; the old copy is kept when offline),
+ *   then read with random access: files are processed in the order needed
+ *   (stops → calendar → trips → stop_times), whatever their order in the archive.
+ *   (The SNCF archive has stop_times.txt BEFORE trips.txt: reading it as a stream lost every train.)
+ * - Only today's trips and the stops we display are kept in memory (+ origin / terminus of each trip):
+ *   the SNCF stop_times.txt is ~90 MB.
+ */
 object TransportGtfsRepository {
-    suspend fun loadFeed(feedUrl: String): TransportFeedData = withContext(Dispatchers.IO) {
-        val stops = LinkedHashMap<String, GtfsStop>()
-        val routes = LinkedHashMap<String, GtfsRoute>()
-        val trips = LinkedHashMap<String, GtfsTrip>()
-        val serviceCalendar = LinkedHashMap<String, ServiceCalendar>()
-        val serviceExceptions = LinkedHashMap<String, MutableList<ServiceException>>()
-        val departuresByStopId = LinkedHashMap<String, MutableList<TransportDeparture>>()
 
-        URL(feedUrl).openStream().buffered().use { input ->
-            ZipInputStream(BufferedInputStream(input)).use { zip ->
-                while (true) {
-                    val entry = zip.nextEntry ?: break
-                    if (entry.isDirectory) {
-                        zip.closeEntry()
-                        continue
-                    }
+    private val GTFS_DATE = DateTimeFormatter.ofPattern("yyyyMMdd", Locale.ROOT)
 
-                    when (entry.name.lowercase(Locale.US)) {
-                        "stops.txt" -> parseStops(zip, stops)
-                        "routes.txt" -> parseRoutes(zip, routes)
-                        "trips.txt" -> parseTrips(zip, trips)
-                        "calendar.txt" -> parseCalendar(zip, serviceCalendar)
-                        "calendar_dates.txt" -> parseCalendarDates(zip, serviceExceptions)
-                        "stop_times.txt" -> parseStopTimes(zip, stops, routes, trips, serviceCalendar, serviceExceptions, departuresByStopId)
-                    }
+    // ── Download / cache ──────────────────────────────────────────────
 
-                    zip.closeEntry()
+    /**
+     * Returns the local copy of [url] (cacheDir/gtfs/[name].zip), downloaded at most once a day.
+     * If the download fails but an old copy exists, the old copy is used (offline mode).
+     */
+    suspend fun cachedArchive(cacheDir: File, url: String, name: String): File = withContext(Dispatchers.IO) {
+        val dir = File(cacheDir, "gtfs").apply { mkdirs() }
+        val file = File(dir, "$name.zip")
+        val fresh = file.exists() &&
+            Instant.ofEpochMilli(file.lastModified()).atZone(ZoneId.systemDefault()).toLocalDate() == LocalDate.now()
+        if (fresh) return@withContext file
+
+        val tmp = File(dir, "$name.zip.part")
+        try {
+            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 15_000
+                readTimeout = 60_000
+                instanceFollowRedirects = true
+            }
+            try {
+                if (connection.responseCode !in 200..299) error("HTTP ${connection.responseCode}")
+                connection.inputStream.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+            } finally {
+                connection.disconnect()
+            }
+            if (!tmp.renameTo(file)) {
+                tmp.copyTo(file, overwrite = true)
+                tmp.delete()
+            }
+            file
+        } catch (e: Exception) {
+            tmp.delete()
+            if (file.exists()) file else throw IllegalStateException("téléchargement impossible (${e.message})", e)
+        }
+    }
+
+    // ── Parsing ───────────────────────────────────────────────────────
+
+    /**
+     * @param keepStop stops whose departures are kept (e.g. the stations / bus stops displayed)
+     * @param date service day (trips not running that day are ignored)
+     */
+    suspend fun loadFeed(
+        archive: File,
+        keepStop: (GtfsStop) -> Boolean,
+        date: LocalDate = LocalDate.now()
+    ): TransportFeedData = withContext(Dispatchers.IO) { parse(archive, keepStop, date) }
+
+    /** Blocking version (used by the unit tests). */
+    fun parse(archive: File, keepStop: (GtfsStop) -> Boolean, date: LocalDate): TransportFeedData =
+        ZipFile(archive).use { zip ->
+            val stops = HashMap<String, GtfsStop>()
+            zip.csv("stops.txt") { r ->
+                val id = r["stop_id"]
+                val name = r["stop_name"]
+                if (id.isNotEmpty() && name.isNotEmpty()) {
+                    stops[id] = GtfsStop(id, name, r["platform_code"].ifEmpty { null }, r["location_type"])
                 }
             }
+
+            val routes = HashMap<String, GtfsRoute>()
+            zip.csv("routes.txt") { r ->
+                val id = r["route_id"]
+                if (id.isNotEmpty()) {
+                    routes[id] = GtfsRoute(
+                        id, r["route_short_name"].ifEmpty { null }, r["route_long_name"].ifEmpty { null },
+                        r["route_type"].ifEmpty { null }
+                    )
+                }
+            }
+
+            val activeServices = activeServiceIds(zip, date)
+
+            val trips = HashMap<String, GtfsTrip>()
+            zip.csv("trips.txt") { r ->
+                val id = r["trip_id"]
+                val serviceId = r["service_id"]
+                if (id.isNotEmpty() && serviceId in activeServices) {
+                    trips[id] = GtfsTrip(
+                        id, r["route_id"], serviceId, r["trip_headsign"].ifEmpty { null },
+                        r["direction_id"].ifEmpty { null }
+                    )
+                }
+            }
+
+            // Per active trip: first / last stop + the stops we keep
+            val keptStopIds = stops.values.filter(keepStop).mapTo(HashSet()) { it.id }
+            val first = HashMap<String, StopTimeRecord>()
+            val last = HashMap<String, StopTimeRecord>()
+            val kept = HashMap<String, MutableList<StopTimeRecord>>()
+
+            zip.csv("stop_times.txt") { r ->
+                val tripId = r["trip_id"]
+                if (tripId !in trips) return@csv
+                val arrival = r["arrival_time"]
+                val departure = r["departure_time"].ifEmpty { arrival }
+                if (arrival.isEmpty() && departure.isEmpty()) return@csv
+                val record = StopTimeRecord(
+                    r["stop_id"], r["stop_sequence"].toIntOrNull() ?: 0,
+                    arrival.ifEmpty { departure }, departure, r["stop_headsign"].ifEmpty { null }
+                )
+                if (first[tripId].let { it == null || record.sequence < it.sequence }) first[tripId] = record
+                if (last[tripId].let { it == null || record.sequence > it.sequence }) last[tripId] = record
+                if (record.stopId in keptStopIds) kept.getOrPut(tripId) { ArrayList(2) }.add(record)
+            }
+
+            val departuresByStopId = HashMap<String, MutableList<TransportDeparture>>()
+            kept.forEach { (tripId, records) ->
+                val trip = trips.getValue(tripId)
+                val route = routes[trip.routeId]
+                val origin = first.getValue(tripId)
+                val terminus = last.getValue(tripId)
+                records.forEach { rec ->
+                    val stop = stops[rec.stopId] ?: return@forEach
+                    departuresByStopId.getOrPut(rec.stopId) { ArrayList() }.add(
+                        TransportDeparture(
+                            stopId = rec.stopId,
+                            stopName = stop.name,
+                            routeLabel = route?.displayLabel ?: trip.routeId.ifBlank { "Ligne" },
+                            headsign = rec.headsign ?: trip.headsign ?: stops[terminus.stopId]?.name ?: stop.name,
+                            arrivalTime = rec.arrival,
+                            departureTime = rec.departure,
+                            sortKey = timeToSeconds(rec.departure),
+                            platformLabel = stop.platformCode?.let { "Quai $it" },
+                            directionId = trip.directionId,
+                            originStopName = stops[origin.stopId]?.name.orEmpty(),
+                            originDepartureTime = origin.departure,
+                            destinationStopName = stops[terminus.stopId]?.name.orEmpty(),
+                            destinationArrivalTime = terminus.arrival,
+                            trainNumber = route?.shortName ?: trip.id,
+                            tripId = tripId,
+                            stopSequence = rec.sequence,
+                        )
+                    )
+                }
+            }
+
+            TransportFeedData(
+                stops = stops.values.filter { it.id in keptStopIds }.sortedBy { it.name },
+                departuresByStopId = departuresByStopId.mapValues { (_, list) -> list.sortedBy { it.sortKey } },
+                serviceDate = date,
+            )
         }
 
-        val departures = departuresByStopId.mapValues { (_, items) ->
-            items.sortedBy { it.sortKey }
+    /** Services running on [date]: calendar.txt (weekdays + range) then calendar_dates.txt exceptions. */
+    private fun activeServiceIds(zip: ZipFile, date: LocalDate): Set<String> {
+        val day = date.format(GTFS_DATE)
+        val weekdayColumn = date.dayOfWeek.name.lowercase(Locale.ROOT) // "monday"…
+        val active = HashSet<String>()
+        zip.csv("calendar.txt") { r ->
+            val start = r["start_date"]
+            val end = r["end_date"]
+            if (r[weekdayColumn] == "1" && (start.isEmpty() || start <= day) && (end.isEmpty() || end >= day)) {
+                active += r["service_id"]
+            }
         }
-
-        TransportFeedData(
-            stops = stops.values.sortedBy { it.name },
-            departuresByStopId = departures,
-        )
-    }
-
-    fun findStops(feedData: TransportFeedData, query: String, limit: Int = 6): List<GtfsStop> {
-        val normalizedQuery = query.normalizeSearch()
-        if (normalizedQuery.isBlank()) {
-            return feedData.stops.take(limit)
+        zip.csv("calendar_dates.txt") { r ->
+            if (r["date"] == day) when (r["exception_type"]) {
+                "1" -> active += r["service_id"]
+                "2" -> active -= r["service_id"]
+            }
         }
-
-        return feedData.stops
-            .asSequence()
-            .filter { it.name.normalizeSearch().contains(normalizedQuery) || it.id.normalizeSearch().contains(normalizedQuery) }
-            .take(limit)
-            .toList()
+        return active
     }
 
-    fun departuresForStop(feedData: TransportFeedData, stopId: String, limit: Int = 6): List<TransportDeparture> {
-        return feedData.departuresByStopId[stopId].orEmpty().take(limit)
-    }
-
-    fun departuresForStopAfter(feedData: TransportFeedData, stopId: String, afterSeconds: Int, limit: Int = 6): List<TransportDeparture> {
-        return feedData.departuresByStopId[stopId]
-            .orEmpty()
-            .asSequence()
-            .filter { departureTimeToSeconds(it.departureTime) >= afterSeconds }
-            .sortedBy { departureTimeToSeconds(it.departureTime) }
-            .take(limit)
-            .toList()
-    }
+    // ── Queries ───────────────────────────────────────────────────────
 
     fun departuresForStopWindow(
         feedData: TransportFeedData,
@@ -89,312 +202,100 @@ object TransportGtfsRepository {
         toSeconds: Int,
         allowedRoutes: Set<String>,
         limit: Int = 10,
-    ): List<TransportDeparture> {
-        return feedData.departuresByStopId[stopId]
-            .orEmpty()
-            .asSequence()
-            .filter {
-                val seconds = departureTimeToSeconds(it.departureTime)
-                seconds in fromSeconds..toSeconds && (allowedRoutes.isEmpty() || it.routeLabel in allowedRoutes)
-            }
-            .sortedBy { departureTimeToSeconds(it.departureTime) }
-            .take(limit)
-            .toList()
-    }
+    ): List<TransportDeparture> = feedData.departuresByStopId[stopId].orEmpty().asSequence()
+        .filter { it.sortKey in fromSeconds..toSeconds && (allowedRoutes.isEmpty() || it.routeLabel in allowedRoutes) }
+        .take(limit)
+        .toList()
 
     fun findStopByAliases(feedData: TransportFeedData, aliases: List<String>): GtfsStop? {
         val normalizedAliases = aliases.map { it.normalizeSearch() }.filter { it.isNotBlank() }
         if (normalizedAliases.isEmpty()) return null
-
-        return feedData.stops.firstOrNull { stop ->
-            val normalizedName = stop.name.normalizeSearch()
-            normalizedAliases.any { alias -> normalizedName == alias }
-        } ?: feedData.stops.firstOrNull { stop ->
-            val normalizedName = stop.name.normalizeSearch()
-            normalizedAliases.any { alias -> normalizedName.contains(alias) || alias.contains(normalizedName) }
-        }
+        return feedData.stops.firstOrNull { stop -> stop.name.normalizeSearch() in normalizedAliases }
+            ?: feedData.stops.firstOrNull { stop ->
+                val n = stop.name.normalizeSearch()
+                normalizedAliases.any { alias -> n.contains(alias) || alias.contains(n) }
+            }
     }
 
     fun findStopsByKeyword(feedData: TransportFeedData, keyword: String): List<GtfsStop> {
         val normalized = keyword.normalizeSearch()
         if (normalized.isBlank()) return emptyList()
-        return feedData.stops.filter { stop ->
-            stop.name.normalizeSearch().contains(normalized)
-        }.sortedBy { it.name }
+        return feedData.stops.filter { it.name.normalizeSearch().contains(normalized) }.sortedBy { it.name }
     }
 
-    fun activeServiceIds(feedData: TransportFeedData): Set<String> = feedData.activeServiceIds
+    // ── CSV ───────────────────────────────────────────────────────────
 
-    private fun parseStops(zip: ZipInputStream, stops: MutableMap<String, GtfsStop>) {
-        parseCsvEntry(zip) { row ->
-            val id = row["stop_id"].orEmpty().trim()
-            val name = row["stop_name"].orEmpty().trim()
-            if (id.isNotEmpty() && name.isNotEmpty()) {
-                stops[id] = GtfsStop(
-                    id = id,
-                    name = name,
-                    platformCode = row["platform_code"]?.trim().takeUnless { it.isNullOrEmpty() },
-                    locationType = row["location_type"]?.trim().orEmpty(),
-                )
+    /** One CSV row; columns looked up by name, missing column = "". */
+    class Row(private val index: Map<String, Int>) {
+        internal var values: List<String> = emptyList()
+        operator fun get(column: String): String = index[column]?.let { values.getOrNull(it)?.trim() }.orEmpty()
+    }
+
+    /** Streams the rows of [entryName] (absent file = no rows). */
+    private fun ZipFile.csv(entryName: String, onRow: (Row) -> Unit) {
+        val entry = getEntry(entryName) ?: return
+        getInputStream(entry).bufferedReader(Charsets.UTF_8).use { reader ->
+            val header = reader.readLine()?.removePrefix("﻿") ?: return
+            val index = parseCsvLine(header).withIndex().associate { (i, name) -> name.trim() to i }
+            val row = Row(index)
+            while (true) {
+                val line = reader.readLine() ?: break
+                if (line.isBlank()) continue
+                row.values = parseCsvLine(line)
+                onRow(row)
             }
         }
     }
 
-    private fun parseRoutes(zip: ZipInputStream, routes: MutableMap<String, GtfsRoute>) {
-        parseCsvEntry(zip) { row ->
-            val id = row["route_id"].orEmpty().trim()
-            if (id.isNotEmpty()) {
-                routes[id] = GtfsRoute(
-                    id = id,
-                    shortName = row["route_short_name"]?.trim().takeUnless { it.isNullOrEmpty() },
-                    longName = row["route_long_name"]?.trim().takeUnless { it.isNullOrEmpty() },
-                    routeType = row["route_type"]?.trim().takeUnless { it.isNullOrEmpty() },
-                )
-            }
-        }
-    }
-
-    private fun parseTrips(zip: ZipInputStream, trips: MutableMap<String, GtfsTrip>) {
-        parseCsvEntry(zip) { row ->
-            val id = row["trip_id"].orEmpty().trim()
-            if (id.isNotEmpty()) {
-                trips[id] = GtfsTrip(
-                    id = id,
-                    routeId = row["route_id"].orEmpty().trim(),
-                    serviceId = row["service_id"].orEmpty().trim(),
-                    headsign = row["trip_headsign"]?.trim().takeUnless { it.isNullOrEmpty() },
-                    directionId = row["direction_id"]?.trim().takeUnless { it.isNullOrEmpty() },
-                )
-            }
-        }
-    }
-
-    private fun parseCalendar(zip: ZipInputStream, calendars: MutableMap<String, ServiceCalendar>) {
-        parseCsvEntry(zip) { row ->
-            val serviceId = row["service_id"].orEmpty().trim()
-            if (serviceId.isNotEmpty()) {
-                calendars[serviceId] = ServiceCalendar(
-                    serviceId = serviceId,
-                    monday = row["monday"] == "1",
-                    tuesday = row["tuesday"] == "1",
-                    wednesday = row["wednesday"] == "1",
-                    thursday = row["thursday"] == "1",
-                    friday = row["friday"] == "1",
-                    saturday = row["saturday"] == "1",
-                    sunday = row["sunday"] == "1",
-                    startDate = row["start_date"]?.trim().takeUnless { it.isNullOrEmpty() },
-                    endDate = row["end_date"]?.trim().takeUnless { it.isNullOrEmpty() },
-                )
-            }
-        }
-    }
-
-    private fun parseCalendarDates(zip: ZipInputStream, exceptions: MutableMap<String, MutableList<ServiceException>>) {
-        parseCsvEntry(zip) { row ->
-            val serviceId = row["service_id"].orEmpty().trim()
-            val date = row["date"].orEmpty().trim()
-            val exceptionType = row["exception_type"].orEmpty().trim()
-            if (serviceId.isNotEmpty() && date.isNotEmpty() && exceptionType.isNotEmpty()) {
-                exceptions.getOrPut(serviceId) { mutableListOf() }.add(
-                    ServiceException(date = date, exceptionType = exceptionType)
-                )
-            }
-        }
-    }
-
-    private fun parseStopTimes(
-        zip: ZipInputStream,
-        stops: Map<String, GtfsStop>,
-        routes: Map<String, GtfsRoute>,
-        trips: Map<String, GtfsTrip>,
-        calendars: Map<String, ServiceCalendar>,
-        exceptions: Map<String, MutableList<ServiceException>>,
-        departuresByStopId: MutableMap<String, MutableList<TransportDeparture>>,
-    ) {
-        val today = Calendar.getInstance()
-        val activeServices = computeActiveServiceIds(today, calendars, exceptions)
-        val shouldFilterByServiceId = activeServices.isNotEmpty()
-        val stopTimeRecordsByTripId = LinkedHashMap<String, MutableList<StopTimeRecord>>()
-
-        parseCsvEntry(zip) { row ->
-            val tripId = row["trip_id"].orEmpty().trim()
-            val trip = trips[tripId] ?: return@parseCsvEntry
-            if (shouldFilterByServiceId && trip.serviceId !in activeServices) return@parseCsvEntry
-
-            val stopId = row["stop_id"].orEmpty().trim()
-            val stop = stops[stopId] ?: return@parseCsvEntry
-            val arrivalTime = row["arrival_time"].orEmpty().trim()
-            val departureTime = row["departure_time"].orEmpty().trim().ifBlank { arrivalTime }
-            if (arrivalTime.isBlank() && departureTime.isBlank()) return@parseCsvEntry
-
-            stopTimeRecordsByTripId.getOrPut(tripId) { mutableListOf() }.add(
-                StopTimeRecord(
-                    tripId = tripId,
-                    stopId = stopId,
-                    stopName = stop.name,
-                    stopSequence = row["stop_sequence"]?.trim()?.toIntOrNull(),
-                    arrivalTime = arrivalTime,
-                    departureTime = departureTime,
-                    headsign = row["stop_headsign"]?.trim().takeUnless { it.isNullOrEmpty() }
-                        ?: trip.headsign
-                        ?: stop.name,
-                    routeLabel = routes[trip.routeId]?.displayLabel ?: trip.routeId.ifBlank { "Route" },
-                    trainNumber = routes[trip.routeId]?.shortName?.takeIf { it.isNotBlank() }
-                        ?: trip.id.ifBlank { routes[trip.routeId]?.displayLabel ?: "Train" },
-                    platformLabel = stop.platformCode?.let { "Quai $it" },
-                    directionId = trip.directionId,
-                )
-            )
-        }
-
-        stopTimeRecordsByTripId.values.forEach { records ->
-            val orderedRecords = records.sortedWith(compareBy<StopTimeRecord> { it.stopSequence ?: Int.MAX_VALUE }
-                .thenBy { timeToSortKey(it.departureTime) }
-                .thenBy { timeToSortKey(it.arrivalTime) })
-            if (orderedRecords.isEmpty()) return@forEach
-
-            val origin = orderedRecords.first()
-            val destination = orderedRecords.last()
-
-            orderedRecords.forEach { record ->
-                val departure = TransportDeparture(
-                    stopId = record.stopId,
-                    stopName = record.stopName,
-                    routeLabel = record.routeLabel,
-                    headsign = record.headsign,
-                    arrivalTime = record.arrivalTime.ifBlank { record.departureTime },
-                    departureTime = record.departureTime,
-                    sortKey = timeToSortKey(record.departureTime),
-                    platformLabel = record.platformLabel,
-                    directionId = record.directionId,
-                    originStopName = origin.stopName,
-                    originDepartureTime = origin.departureTime.ifBlank { origin.arrivalTime },
-                    destinationStopName = destination.stopName,
-                    destinationArrivalTime = destination.arrivalTime.ifBlank { destination.departureTime },
-                    trainNumber = record.trainNumber,
-                )
-
-                departuresByStopId.getOrPut(record.stopId) { mutableListOf() }.add(departure)
-            }
-        }
-    }
-
-    private fun computeActiveServiceIds(
-        calendar: Calendar,
-        calendars: Map<String, ServiceCalendar>,
-        exceptions: Map<String, MutableList<ServiceException>>,
-    ): Set<String> {
-        val dateLabel = SimpleDateFormat("yyyyMMdd", Locale.US).format(calendar.time)
-        val dayOfWeek = when (calendar.get(Calendar.DAY_OF_WEEK)) {
-            Calendar.MONDAY -> "monday"
-            Calendar.TUESDAY -> "tuesday"
-            Calendar.WEDNESDAY -> "wednesday"
-            Calendar.THURSDAY -> "thursday"
-            Calendar.FRIDAY -> "friday"
-            Calendar.SATURDAY -> "saturday"
-            else -> "sunday"
-        }
-
-        val active = calendars.values.filter { serviceCalendar ->
-            val withinRange = (serviceCalendar.startDate == null || serviceCalendar.startDate <= dateLabel) &&
-                (serviceCalendar.endDate == null || serviceCalendar.endDate >= dateLabel)
-            val runsToday = when (dayOfWeek) {
-                "monday" -> serviceCalendar.monday
-                "tuesday" -> serviceCalendar.tuesday
-                "wednesday" -> serviceCalendar.wednesday
-                "thursday" -> serviceCalendar.thursday
-                "friday" -> serviceCalendar.friday
-                "saturday" -> serviceCalendar.saturday
-                else -> serviceCalendar.sunday
-            }
-            withinRange && runsToday
-        }.map { it.serviceId }.toMutableSet()
-
-        exceptions.forEach { (serviceId, rows) ->
-            rows.forEach { exception ->
-                if (exception.date == dateLabel) {
-                    when (exception.exceptionType) {
-                        "1" -> active.add(serviceId)
-                        "2" -> active.remove(serviceId)
-                    }
-                }
-            }
-        }
-
-        return active
-    }
-
-    private fun parseCsvEntry(zip: ZipInputStream, onRow: (Map<String, String>) -> Unit) {
-        val reader = BufferedReader(InputStreamReader(zip, Charsets.UTF_8))
-        val headerLine = reader.readLine()?.removePrefix("\uFEFF")?.trim().orEmpty()
-        if (headerLine.isBlank()) return
-
-        val headers = parseCsvLine(headerLine)
-        while (true) {
-            val line = reader.readLine() ?: break
-            if (line.isBlank()) continue
-            val values = parseCsvLine(line)
-            val row = LinkedHashMap<String, String>(headers.size)
-            headers.forEachIndexed { index, header ->
-                row[header] = values.getOrNull(index).orEmpty()
-            }
-            onRow(row)
-        }
-    }
-
-    private fun parseCsvLine(line: String): List<String> {
+    fun parseCsvLine(line: String): List<String> {
+        if ('"' !in line) return line.split(',')
         val values = ArrayList<String>()
         val builder = StringBuilder()
         var inQuotes = false
-        var index = 0
-
-        while (index < line.length) {
-            val character = line[index]
+        var i = 0
+        while (i < line.length) {
+            val c = line[i]
             when {
-                character == '"' && inQuotes && index + 1 < line.length && line[index + 1] == '"' -> {
+                c == '"' && inQuotes && i + 1 < line.length && line[i + 1] == '"' -> {
                     builder.append('"')
-                    index++
+                    i++
                 }
-                character == '"' -> inQuotes = !inQuotes
-                character == ',' && !inQuotes -> {
+                c == '"' -> inQuotes = !inQuotes
+                c == ',' && !inQuotes -> {
                     values.add(builder.toString())
                     builder.setLength(0)
                 }
-                else -> builder.append(character)
+                else -> builder.append(c)
             }
-            index++
+            i++
         }
-
         values.add(builder.toString())
         return values
     }
 
-    private fun timeToSortKey(rawTime: String): Int {
-        val parts = rawTime.split(":")
-        if (parts.size < 2) return Int.MAX_VALUE
-
-        val hours = parts.getOrNull(0)?.toIntOrNull() ?: return Int.MAX_VALUE
-        val minutes = parts.getOrNull(1)?.toIntOrNull() ?: return Int.MAX_VALUE
-        val seconds = parts.getOrNull(2)?.toIntOrNull() ?: 0
-        return hours * 3600 + minutes * 60 + seconds
+    /** "08:15:00" → seconds; "25:10:00" (after midnight) is kept as is. */
+    fun timeToSeconds(raw: String): Int {
+        val parts = raw.trim().split(":")
+        val h = parts.getOrNull(0)?.toIntOrNull() ?: return Int.MAX_VALUE
+        val m = parts.getOrNull(1)?.toIntOrNull() ?: return Int.MAX_VALUE
+        val s = parts.getOrNull(2)?.toIntOrNull() ?: 0
+        return h * 3600 + m * 60 + s
     }
 
-    private fun departureTimeToSeconds(rawTime: String): Int = timeToSortKey(rawTime)
-
-    private fun String.normalizeSearch(): String {
-        val cleaned = Normalizer.normalize(this, Normalizer.Form.NFD)
+    fun String.normalizeSearch(): String =
+        Normalizer.normalize(this, Normalizer.Form.NFD)
             .replace("\\p{Mn}+".toRegex(), "")
-            .lowercase(Locale.getDefault())
-        return cleaned.replace("[^a-z0-9]+".toRegex(), " ").trim()
-    }
+            .lowercase(Locale.ROOT)
+            .replace("[^a-z0-9]+".toRegex(), " ")
+            .trim()
 }
 
 data class TransportFeedData(
+    /** Only the kept stops */
     val stops: List<GtfsStop>,
     val departuresByStopId: Map<String, List<TransportDeparture>>,
-) {
-    val activeServiceIds: Set<String> = emptySet()
-}
+    val serviceDate: LocalDate,
+)
 
 data class GtfsStop(
     val id: String,
@@ -410,9 +311,7 @@ data class GtfsRoute(
     val routeType: String?,
 ) {
     val displayLabel: String
-        get() = shortName?.takeIf { it.isNotBlank() }
-            ?: longName?.takeIf { it.isNotBlank() }
-            ?: id
+        get() = shortName?.takeIf { it.isNotBlank() } ?: longName?.takeIf { it.isNotBlank() } ?: id
 }
 
 data class GtfsTrip(
@@ -421,24 +320,6 @@ data class GtfsTrip(
     val serviceId: String,
     val headsign: String?,
     val directionId: String?,
-)
-
-data class ServiceCalendar(
-    val serviceId: String,
-    val monday: Boolean,
-    val tuesday: Boolean,
-    val wednesday: Boolean,
-    val thursday: Boolean,
-    val friday: Boolean,
-    val saturday: Boolean,
-    val sunday: Boolean,
-    val startDate: String?,
-    val endDate: String?,
-)
-
-data class ServiceException(
-    val date: String,
-    val exceptionType: String,
 )
 
 data class TransportDeparture(
@@ -456,18 +337,14 @@ data class TransportDeparture(
     val destinationStopName: String,
     val destinationArrivalTime: String,
     val trainNumber: String,
+    val tripId: String = "",
+    val stopSequence: Int = 0,
 )
 
 private data class StopTimeRecord(
-    val tripId: String,
     val stopId: String,
-    val stopName: String,
-    val stopSequence: Int?,
-    val arrivalTime: String,
-    val departureTime: String,
-    val headsign: String,
-    val routeLabel: String,
-    val trainNumber: String,
-    val platformLabel: String?,
-    val directionId: String?,
+    val sequence: Int,
+    val arrival: String,
+    val departure: String,
+    val headsign: String?,
 )

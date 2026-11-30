@@ -6,7 +6,8 @@ Application mobile écrite en **Kotlin** (Jetpack Compose) qui remplace l'écran
 
 L'écran est découpé en **3 pages**, sans défilement, que l'on fait glisser de gauche à droite :
 `ACCUEIL` (horloge, applications, alertes), `PLANNING` (tâches et agenda), `TRANSPORT` (trains puis bus).
-Pour revenir au lanceur du système : **appui long** sur 🏠, puis confirmation.
+À côté de l'horloge : ⚙ ouvre le choix de l'écran d'accueil par défaut (pour revenir au lanceur du téléphone),
+🔒 verrouille l'écran (autorisation « administrateur de l'appareil » demandée au premier appui).
 
 - **Horloge et tâches du jour** : les tâches de mon application [ToDoToday](https://github.com/Suzdeloffre/ToDoToday), à cocher ou à ajouter directement depuis l'écran d'accueil.
 - **Agenda** : les événements des 7 prochains jours de l'agenda du téléphone (Samsung Calendar, Google Agenda…), regroupés par jour (`AUJOURD'HUI`, `DEMAIN`, `VEN 04/12`).
@@ -15,7 +16,8 @@ Pour revenir au lanceur du système : **appui long** sur 🏠, puis confirmation
   - Mise à jour automatique quand l'agenda change ou au retour sur l'écran d'accueil.
 - Notifications affichées dans un encadré.
 - Icônes d'accès aux messages, aux appels, à WhatsApp et à d'autres applications.
-- Horaires de bus et de train à partir des données ouvertes de transport (SNCF, Optymo) — encore instable.
+- **Transports** : prochains trains entre Besançon Viotte et Belfort-Ville (dans les deux sens, y compris les trains
+  qui ne font qu'y passer) et prochains bus Optymo à quatre arrêts, à partir des données ouvertes GTFS.
 
 ## Agenda : fonctionnement
 
@@ -27,13 +29,20 @@ Les événements « journée entière » sont enregistrés par Android à minuit
 glisser au jour précédent dans un fuseau en retard sur UTC.
 
 ```bash
-./gradlew testDebugUnitTest   # tests du regroupement de l'agenda
+./gradlew testDebugUnitTest   # tests de l'agenda et des horaires (GTFS)
 ./gradlew assembleDebug       # APK dans app/build/outputs/apk/debug/
 ```
 
+## Transports : fonctionnement
+
+Les horaires viennent des fichiers GTFS ouverts de la SNCF et d'Optymo (lien permanent data.gouv.fr).
+Ils sont téléchargés **une fois par jour** dans le cache de l'application (la copie de la veille sert hors connexion),
+puis lus dans l'ordre nécessaire quel que soit l'ordre des fichiers dans l'archive, en ne gardant en mémoire
+que les trajets du jour et les arrêts affichés.
+
 ## Évolutions prévues
 
-- Stabiliser l'affichage des transports en commun.
+- Choisir les arrêts de bus depuis l'application.
 
 ## Statut
 

@@ -2,6 +2,8 @@ package com.example.retrofutur
 
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
+import androidx.activity.result.contract.ActivityResultContracts
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -61,12 +63,17 @@ class MainActivity : ComponentActivity() {
                 onOpenTransportOptymo = {
                     openUrl("https://play.google.com/store/search?q=Optymo%20Belfort&c=apps")
                 },
-                onOpenSystemHome = { openSystemLauncherUi() },
                 onOpenHomeSettings = { openHomeSettings() },
                 onOpenLock = { lockScreen() }
             )
         }
     }
+
+    /** After the user grants the device-admin permission: lock right away. */
+    private val adminActivation =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK) lockScreen()
+        }
 
     private fun lockScreen() {
         val adminComponent = ComponentName(this, RetroDeviceAdminReceiver::class.java)
@@ -74,32 +81,25 @@ class MainActivity : ComponentActivity() {
 
         if (devicePolicyManager.isAdminActive(adminComponent)) {
             devicePolicyManager.lockNow()
-        } else {
-            val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
-                putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
-                putExtra(
-                    DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                    "Active cette autorisation pour permettre à RetroFutur de verrouiller l'écran via le bouton Verrou (🔒)."
-                )
-            }
-            // Certains OEM ou configurations peuvent ne pas exposer l'activité d'activation.
-            // Tenter d'ouvrir l'écran d'activation, sinon basculer vers les Réglages de sécurité.
-            if (intent.resolveActivity(packageManager) != null) {
-                startActivity(intent)
-            } else {
-                // Fallback: ouvrir la page Sécurité afin que l'utilisateur active manuellement l'administration
-                val settingsIntent = Intent(Settings.ACTION_SECURITY_SETTINGS)
-                if (settingsIntent.resolveActivity(packageManager) != null) {
-                    startActivity(settingsIntent)
-                    Toast.makeText(
-                        this,
-                        "Impossible d'ouvrir directement l'activation Admin. Va dans Sécurité → Administrateurs d'appareil et active RetroFutur.",
-                        Toast.LENGTH_LONG
-                    ).show()
-                } else {
-                    Toast.makeText(this, "Impossible d'ouvrir l'autorisation administrateur", Toast.LENGTH_LONG).show()
-                }
-            }
+            return
+        }
+        // Not admin yet: ask once. (No resolveActivity() check: since Android 11 it returns null
+        // for other apps' screens unless declared in <queries>, which made the button do nothing.)
+        val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+            putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
+            putExtra(
+                DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                "Active cette autorisation pour permettre à RetroFutur de verrouiller l'écran avec le bouton 🔒."
+            )
+        }
+        try {
+            adminActivation.launch(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(
+                this,
+                "Active RetroFutur dans Paramètres → Sécurité → Applis d'administration de l'appareil",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
@@ -154,20 +154,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openSystemLauncherUi() {
-        val opened = launchPackage(
-            "com.sec.android.app.launcher",
-            "com.sec.android.app.oneui.home"
-        )
-        if (!opened) {
-            val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-                addCategory(Intent.CATEGORY_HOME)
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            }
-            safeStart(homeIntent, "Impossible d'ouvrir le launcher UI")
-        }
-    }
-
     private fun openHomeSettings() {
         val homeSettingsIntent = Intent(Settings.ACTION_HOME_SETTINGS)
         safeStart(homeSettingsIntent, "Réglages Home non disponibles")
@@ -187,17 +173,18 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_VIEW,
             Uri.parse("market://details?id=$packageName")
         )
-        if (marketIntent.resolveActivity(packageManager) != null) {
+        try {
             startActivity(marketIntent)
-        } else {
+        } catch (_: ActivityNotFoundException) {
             openUrl(webUrl)
         }
     }
 
+    /** Opens [intent]; shows [errorMessage] only if nothing can handle it. */
     private fun safeStart(intent: Intent, errorMessage: String) {
-        if (intent.resolveActivity(packageManager) != null) {
+        try {
             startActivity(intent)
-        } else {
+        } catch (_: ActivityNotFoundException) {
             Toast.makeText(this, errorMessage, Toast.LENGTH_SHORT).show()
         }
     }

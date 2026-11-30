@@ -63,7 +63,10 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleInstance">
+            android:launchMode="singleTask">
+            <!-- singleTask (like Android's own launcher), not singleInstance: with singleInstance every
+                 screen opened from here starts in a new task, and the "device admin" screen needed by
+                 the 🔒 button refuses that ("Cannot start ADD_DEVICE_ADMIN as a new task"). -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
