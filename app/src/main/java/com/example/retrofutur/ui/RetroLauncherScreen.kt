@@ -386,20 +386,7 @@ fun RetroLauncherScreen(
             Spacer(modifier = Modifier.height(10.dp))
 
             RetroPanel(panelDark, terminalGreen) {
-                Text(
-                    text = "[ AGENDA ]",
-                    color = terminalGreen,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "> Zone réservée à ton futur widget agenda",
-                    color = terminalGreen.copy(alpha = 0.9f),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 13.sp
-                )
+                AgendaPanelContent(terminalGreen)
             }
 
             Spacer(modifier = Modifier.height(12.dp))
