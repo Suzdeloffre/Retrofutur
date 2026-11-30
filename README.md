@@ -15,7 +15,7 @@ Application mobile écrite en **Kotlin** qui remplace l'écran d'accueil du tél
 
 ## Statut
 
-🚧 Projet personnel en cours — le code sera ajouté prochainement.
+🚧 Projet personnel en cours.
 
 ---
 
