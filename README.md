@@ -4,6 +4,10 @@ Application mobile écrite en **Kotlin** (Jetpack Compose) qui remplace l'écran
 
 ## Fonctionnalités
 
+L'écran est découpé en **3 pages**, sans défilement, que l'on fait glisser de gauche à droite :
+`ACCUEIL` (horloge, applications, alertes), `PLANNING` (tâches et agenda), `TRANSPORT` (trains puis bus).
+Pour revenir au lanceur du système : **appui long** sur 🏠, puis confirmation.
+
 - **Horloge et tâches du jour** : les tâches de mon application [ToDoToday](https://github.com/Suzdeloffre/ToDoToday), à cocher ou à ajouter directement depuis l'écran d'accueil.
 - **Agenda** : les événements des 7 prochains jours de l'agenda du téléphone (Samsung Calendar, Google Agenda…), regroupés par jour (`AUJOURD'HUI`, `DEMAIN`, `VEN 04/12`).
   - Appui sur un événement : il s'ouvre dans l'application d'agenda ; `+ AJOUTER` : création d'un nouvel événement.

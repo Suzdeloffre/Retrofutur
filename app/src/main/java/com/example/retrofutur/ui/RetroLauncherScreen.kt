@@ -9,6 +9,16 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import androidx.compose.foundation.Canvas
+import com.example.retrofutur.transport.OptymoUiState
+import com.example.retrofutur.transport.SncfUiState
+import com.example.retrofutur.todo.TodoWidgetUiState
+import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -71,6 +81,7 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun RetroLauncherScreen(
     alerts: List<String>,
@@ -111,16 +122,23 @@ fun RetroLauncherScreen(
     val todoState by todoVm.state.collectAsState()
     val showAddDialog by todoVm.showAddDialog.collectAsState()
 
+    val pagerState = rememberPagerState(pageCount = { 3 })
+    val pagerScope = rememberCoroutineScope()
+    val pageLabels = listOf("ACCUEIL", "PLANNING", "TRANSPORT")
+    var showHomeConfirm by remember { mutableStateOf(false) }
+    var showHomeHint by remember { mutableStateOf(false) }
+    LaunchedEffect(showHomeHint) {
+        if (showHomeHint) {
+            delay(2_500)
+            showHomeHint = false
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(terminalDark)
     ) {
-        val scrollState = rememberScrollState()
-        LaunchedEffect(Unit) {
-            scrollState.scrollTo(0)
-        }
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -130,292 +148,97 @@ fun RetroLauncherScreen(
                     )
                 )
                 .padding(16.dp)
-                .verticalScroll(scrollState)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "WHATEVER HAPPENS, HAPPENS",
-                        color = terminalGreen,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
-                    )
-                    Text(
-                        text = "Accueil / Terminal",
-                        color = terminalGreen.copy(alpha = 0.75f),
-                        fontSize = 12.sp,
-                        fontFamily = FontFamily.Monospace
-                    )
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    RetroNetworkIndicator(terminalGreen, networkState)
-                    RetroBatteryIndicator(terminalGreen, batteryState.level, batteryState.isCharging)
-                }
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-
-            RetroPanel(panelDark, terminalGreen) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "[ HORLOGE + TODO ]",
-                        color = terminalGreen,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "+ AJOUTER",
-                        color = terminalGreen,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        modifier = Modifier
-                            .clickable { todoVm.openAddDialog() }
-                            .padding(4.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    // Horloge (inchangée)
-                    Box(
-                        modifier = Modifier.weight(1f).padding(end = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        AnalogClock(terminalGreen)
-                    }
-
-                    // Todo list
-                    Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
-                        when {
-                            todoState.isLoading -> Text(
-                                "> chargement...",
-                                color = terminalGreen.copy(alpha = 0.7f),
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 12.sp
-                            )
-                            !todoState.isAppInstalled -> Text(
-                                "> ToDoToday non installé",
-                                color = terminalGreen.copy(alpha = 0.7f),
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 12.sp
-                            )
-                            todoState.error != null -> Text(
-                                "> ${todoState.error}",
-                                color = terminalGreen.copy(alpha = 0.7f),
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 12.sp
-                            )
-                            todoState.tasks.isEmpty() -> Text(
-                                "> no problems today",
-                                color = terminalGreen.copy(alpha = 0.9f),
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 13.sp
-                            )
-                            else -> todoState.tasks.forEach { task ->
-                                RetroToggleRow(
-                                    text = task.title,
-                                    checked = task.isCompleted,
-                                    textColor = terminalGreen,
-                                    onToggle = { todoVm.toggleTask(task) }
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                            }
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            RetroPanel(panelDark, terminalGreen) {
-                Text(
-                    text = "[ ALERTES / NOTIFICATIONS ]",
-                    color = terminalGreen,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                if (alerts.isEmpty()) {
-                    Text(
-                        text = "> no problems today",
-                        color = terminalGreen.copy(alpha = 0.9f),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 13.sp
-                    )
-                } else {
-                    alerts.take(6).forEach { alert ->
-                        Text(
-                            text = "> $alert",
-                            color = terminalGreen.copy(alpha = 0.9f),
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(bottom = 3.dp)
+            // 3 pages, swipe left / right. No vertical scroll: each page fits the screen,
+            // the panels that can grow take the remaining height and are clipped.
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) { page ->
+                Column(modifier = Modifier.fillMaxSize()) {
+                    when (page) {
+                        0 -> HomePage(
+                            terminalGreen, panelDark, batteryState, networkState, alerts,
+                            onOpenSms, onOpenDiscord, onOpenWhatsApp, onOpenDialer, onOpenCamera, onOpenMp3
+                        )
+                        1 -> PlanningPage(terminalGreen, panelDark, todoState, todoVm)
+                        else -> TransportPage(
+                            terminalGreen, panelDark, sncfState, optymoState, onOpenTransportSncf
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            Row(modifier = Modifier.fillMaxWidth()) {
-                RetroPanel(panelDark, terminalGreen, modifier = Modifier.weight(1f)) {
+            // Page indicator (tap = go to that page)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                pageLabels.forEachIndexed { index, label ->
+                    val selected = pagerState.currentPage == index
                     Text(
-                        text = "[ APPS RAPIDES ]",
-                        color = terminalGreen,
+                        text = if (selected) "[ $label ]" else label,
+                        color = terminalGreen.copy(alpha = if (selected) 1f else 0.45f),
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontSize = 11.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        modifier = Modifier
+                            .clickable { pagerScope.launch { pagerState.animateScrollToPage(index) } }
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    RetroActionLine("SMS", terminalGreen, onOpenSms)
-                    RetroActionLine("DISCORD", terminalGreen, onOpenDiscord)
-                    RetroActionLine("WHATSAPP", terminalGreen, onOpenWhatsApp)
-                    RetroActionLine("APPEL", terminalGreen, onOpenDialer)
-                }
-
-                Spacer(modifier = Modifier.width(10.dp))
-
-                RetroPanel(panelDark, terminalGreen, modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "[ MEDIA ]",
-                        color = terminalGreen,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    RetroBigIconButton("📷", "CAMERA", terminalGreen, onOpenCamera)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    RetroBigIconButton("��", "MP3", terminalGreen, onOpenMp3)
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            RetroPanel(panelDark, terminalGreen) {
-                Text(
-                    text = "[ TRANSPORT ]",
-                    color = terminalGreen,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                RetroTransportModeCard(
-                    terminalGreen = terminalGreen,
-                    title = "SNCF Besançon ↔ Belfort",
-                    sourceText = "Ouvre l'application SNCF Connect",
-                    onSourceClick = onOpenTransportSncf,
-                    content = {
-                        when {
-                            sncfState.isLoading -> TransportStatusText(terminalGreen, "> chargement SNCF...")
-                            sncfState.error != null -> TransportStatusText(terminalGreen, "> SNCF erreur: ${sncfState.error}")
-                            sncfState.departures.isEmpty() -> TransportStatusText(terminalGreen, "> aucun train trouvé")
-                            else -> sncfState.departures.forEach { d ->
-                                Text(
-                                    text = "> ${d.originTime} - ${d.originName} -> ${d.destinationName} - ${d.destinationTime}",
-                                    color = terminalGreen.copy(alpha = 0.9f),
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.sp,
-                                    modifier = Modifier.padding(bottom = 2.dp)
-                                )
-                            }
-                        }
-                    }
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-                Divider(color = terminalGreen.copy(alpha = 0.45f))
-                Spacer(modifier = Modifier.height(10.dp))
-
-                when {
-                    optymoState.isLoading -> TransportStatusText(terminalGreen, "> chargement du réseau Optymo...")
-                    optymoState.error != null -> TransportStatusText(terminalGreen, "> ${optymoState.error}")
-                    else -> {
-                        val tabs = optymoState.departuresByTab.keys.toList()
-                        val selectedTab = remember { mutableStateOf(0) }
-
-                        TabRow(
-                            selectedTabIndex = selectedTab.value,
-                            modifier = Modifier.fillMaxWidth(),
-                            containerColor = Color(0xFF0A1E0A),
-                            contentColor = terminalGreen
-                        ) {
-                            tabs.forEachIndexed { idx, label ->
-                                Tab(
-                                    selected = selectedTab.value == idx,
-                                    onClick = { selectedTab.value = idx },
-                                    text = { Text(label, fontSize = 11.sp, fontFamily = FontFamily.Monospace) }
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        val rows = optymoState.departuresByTab[tabs.getOrNull(selectedTab.value)].orEmpty()
-                        if (rows.isEmpty()) {
-                            TransportStatusText(terminalGreen, "> aucun bus sur 1h")
-                        } else {
-                            rows.forEach { row ->
-                                Text(
-                                    text = "> ${row.time} - ${row.route} - ${row.headsign}",
-                                    color = terminalGreen.copy(alpha = 0.92f),
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 12.sp,
-                                    modifier = Modifier.padding(bottom = 4.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            RetroPanel(panelDark, terminalGreen) {
-                AgendaPanelContent(terminalGreen)
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            RetroPanel(panelDark, terminalGreen) {
+            RetroPanel(panelDark, terminalGreen, modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     RetroBottomIconButton("⚙", terminalGreen, onOpenHomeSettings)
-                    RetroBottomIconButton("🏠", terminalGreen, onOpenSystemHome)
+                    // Back to the system launcher: long press + confirmation (no accidental exit)
+                    RetroBottomIconButton(
+                        icon = "🏠",
+                        color = terminalGreen,
+                        onClick = { showHomeHint = true },
+                        onLongClick = { showHomeConfirm = true }
+                    )
                     RetroBottomIconButton("🔒", terminalGreen, onOpenLock)
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                Divider(color = terminalGreen.copy(alpha = 0.35f))
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Home: launcher système • Lock: veille",
-                    color = terminalGreen.copy(alpha = 0.8f),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (showHomeHint) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "> appui long sur 🏠 pour quitter",
+                        color = terminalGreen.copy(alpha = 0.8f),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
-
-            Spacer(modifier = Modifier.height(14.dp))
         }
+    }
+
+    if (showHomeConfirm) {
+        RetroConfirmDialog(
+            terminalGreen = terminalGreen,
+            panelDark = panelDark,
+            title = "[ QUITTER RETROFUTUR ? ]",
+            message = "> revenir à l'écran d'accueil du système ?",
+            confirmLabel = "> CONFIRMER",
+            onConfirm = {
+                showHomeConfirm = false
+                onOpenSystemHome()
+            },
+            onDismiss = { showHomeConfirm = false }
+        )
     }
 
     // Dialog d'ajout de tâche
@@ -427,6 +250,276 @@ fun RetroLauncherScreen(
             onDismiss = { todoVm.closeAddDialog() }
         )
     }
+}
+
+// ── Page 1: title, clock, quick apps, alerts ───────────────────────────
+@Composable
+private fun ColumnScope.HomePage(
+    terminalGreen: Color,
+    panelDark: Color,
+    batteryState: BatteryUiState,
+    networkState: NetworkUiState,
+    alerts: List<String>,
+    onOpenSms: () -> Unit,
+    onOpenDiscord: () -> Unit,
+    onOpenWhatsApp: () -> Unit,
+    onOpenDialer: () -> Unit,
+    onOpenCamera: () -> Unit,
+    onOpenMp3: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(
+                text = "WHATEVER HAPPENS, HAPPENS",
+                color = terminalGreen,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace
+            )
+            Text(
+                text = "Accueil / Terminal",
+                color = terminalGreen.copy(alpha = 0.75f),
+                fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            RetroNetworkIndicator(terminalGreen, networkState)
+            RetroBatteryIndicator(terminalGreen, batteryState.level, batteryState.isCharging)
+        }
+    }
+
+    Spacer(modifier = Modifier.height(10.dp))
+
+    RetroPanel(panelDark, terminalGreen, modifier = Modifier.fillMaxWidth()) {
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            AnalogClock(terminalGreen)
+        }
+    }
+
+    Spacer(modifier = Modifier.height(10.dp))
+
+    Row(modifier = Modifier.fillMaxWidth()) {
+        RetroPanel(panelDark, terminalGreen, modifier = Modifier.weight(1f)) {
+            RetroPanelTitle("[ APPS RAPIDES ]", terminalGreen)
+            Spacer(modifier = Modifier.height(6.dp))
+            RetroActionLine("SMS", terminalGreen, onOpenSms)
+            RetroActionLine("DISCORD", terminalGreen, onOpenDiscord)
+            RetroActionLine("WHATSAPP", terminalGreen, onOpenWhatsApp)
+            RetroActionLine("APPEL", terminalGreen, onOpenDialer)
+        }
+
+        Spacer(modifier = Modifier.width(10.dp))
+
+        RetroPanel(panelDark, terminalGreen, modifier = Modifier.weight(1f)) {
+            RetroPanelTitle("[ MEDIA ]", terminalGreen)
+            Spacer(modifier = Modifier.height(8.dp))
+            RetroBigIconButton("📷", "CAMERA", terminalGreen, onOpenCamera)
+            Spacer(modifier = Modifier.height(8.dp))
+            RetroBigIconButton("🎵", "MP3", terminalGreen, onOpenMp3)
+        }
+    }
+
+    Spacer(modifier = Modifier.height(10.dp))
+
+    // Takes the rest of the page; extra alerts are clipped (no scroll)
+    RetroPanel(panelDark, terminalGreen, modifier = Modifier.fillMaxWidth().weight(1f)) {
+        RetroPanelTitle("[ ALERTES / NOTIFICATIONS ]", terminalGreen)
+        Spacer(modifier = Modifier.height(8.dp))
+        if (alerts.isEmpty()) {
+            RetroInfoText("> no problems today", terminalGreen)
+        } else {
+            alerts.take(6).forEach { alert ->
+                Text(
+                    text = "> $alert",
+                    color = terminalGreen.copy(alpha = 0.9f),
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 13.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(bottom = 3.dp)
+                )
+            }
+        }
+    }
+}
+
+// ── Page 2: tasks (ToDoToday) + agenda ─────────────────────────────────
+@Composable
+private fun ColumnScope.PlanningPage(
+    terminalGreen: Color,
+    panelDark: Color,
+    todoState: TodoWidgetUiState,
+    todoVm: TodoWidgetViewModel
+) {
+    RetroPageTitle("PLANNING", terminalGreen)
+    Spacer(modifier = Modifier.height(10.dp))
+
+    RetroPanel(panelDark, terminalGreen, modifier = Modifier.fillMaxWidth().weight(1f)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            RetroPanelTitle("[ TODO ]", terminalGreen)
+            Text(
+                text = "+ AJOUTER",
+                color = terminalGreen,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                modifier = Modifier
+                    .clickable { todoVm.openAddDialog() }
+                    .padding(4.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        when {
+            todoState.isLoading -> RetroInfoText("> chargement...", terminalGreen)
+            !todoState.isAppInstalled -> RetroInfoText("> ToDoToday non installé", terminalGreen)
+            todoState.error != null -> RetroInfoText("> ${todoState.error}", terminalGreen)
+            todoState.tasks.isEmpty() -> RetroInfoText("> no problems today", terminalGreen)
+            else -> todoState.tasks.forEach { task ->
+                RetroToggleRow(
+                    text = task.title,
+                    checked = task.isCompleted,
+                    textColor = terminalGreen,
+                    onToggle = { todoVm.toggleTask(task) }
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+            }
+        }
+    }
+
+    Spacer(modifier = Modifier.height(10.dp))
+
+    RetroPanel(panelDark, terminalGreen, modifier = Modifier.fillMaxWidth().weight(1f)) {
+        AgendaPanelContent(terminalGreen)
+    }
+}
+
+// ── Page 3: trains first, then buses ───────────────────────────────────
+@Composable
+private fun ColumnScope.TransportPage(
+    terminalGreen: Color,
+    panelDark: Color,
+    sncfState: SncfUiState,
+    optymoState: OptymoUiState,
+    onOpenTransportSncf: () -> Unit
+) {
+    RetroPageTitle("TRANSPORT", terminalGreen)
+    Spacer(modifier = Modifier.height(10.dp))
+
+    RetroPanel(panelDark, terminalGreen, modifier = Modifier.fillMaxWidth()) {
+        RetroPanelTitle("[ TRAIN ]", terminalGreen)
+        Spacer(modifier = Modifier.height(8.dp))
+        RetroTransportModeCard(
+            terminalGreen = terminalGreen,
+            title = "SNCF Besançon ↔ Belfort",
+            sourceText = "Ouvre l'application SNCF Connect",
+            onSourceClick = onOpenTransportSncf,
+            content = {
+                when {
+                    sncfState.isLoading -> TransportStatusText(terminalGreen, "> chargement SNCF...")
+                    sncfState.error != null -> TransportStatusText(terminalGreen, "> SNCF erreur: ${sncfState.error}")
+                    sncfState.departures.isEmpty() -> TransportStatusText(terminalGreen, "> aucun train trouvé")
+                    else -> sncfState.departures.forEach { d ->
+                        Text(
+                            text = "> ${d.originTime} - ${d.originName} -> ${d.destinationName} - ${d.destinationTime}",
+                            color = terminalGreen.copy(alpha = 0.9f),
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(bottom = 2.dp)
+                        )
+                    }
+                }
+            }
+        )
+    }
+
+    Spacer(modifier = Modifier.height(10.dp))
+
+    RetroPanel(panelDark, terminalGreen, modifier = Modifier.fillMaxWidth().weight(1f)) {
+        RetroPanelTitle("[ BUS ]", terminalGreen)
+        Spacer(modifier = Modifier.height(8.dp))
+        when {
+            optymoState.isLoading -> TransportStatusText(terminalGreen, "> chargement du réseau Optymo...")
+            optymoState.error != null -> TransportStatusText(terminalGreen, "> ${optymoState.error}")
+            else -> {
+                val tabs = optymoState.departuresByTab.keys.toList()
+                val selectedTab = remember { mutableStateOf(0) }
+
+                TabRow(
+                    selectedTabIndex = selectedTab.value,
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = Color(0xFF0A1E0A),
+                    contentColor = terminalGreen
+                ) {
+                    tabs.forEachIndexed { idx, label ->
+                        Tab(
+                            selected = selectedTab.value == idx,
+                            onClick = { selectedTab.value = idx },
+                            text = { Text(label, fontSize = 11.sp, fontFamily = FontFamily.Monospace) }
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+
+                val rows = optymoState.departuresByTab[tabs.getOrNull(selectedTab.value)].orEmpty()
+                if (rows.isEmpty()) {
+                    TransportStatusText(terminalGreen, "> aucun bus sur 1h")
+                } else {
+                    rows.forEach { row ->
+                        Text(
+                            text = "> ${row.time} - ${row.route} - ${row.headsign}",
+                            color = terminalGreen.copy(alpha = 0.92f),
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(bottom = 4.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RetroPageTitle(title: String, color: Color) {
+    Text(
+        text = "// $title",
+        color = color.copy(alpha = 0.75f),
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Bold,
+        fontFamily = FontFamily.Monospace
+    )
+}
+
+@Composable
+private fun RetroPanelTitle(title: String, color: Color) {
+    Text(
+        text = title,
+        color = color,
+        fontFamily = FontFamily.Monospace,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.SemiBold
+    )
+}
+
+@Composable
+private fun RetroInfoText(text: String, color: Color) {
+    Text(
+        text = text,
+        color = color.copy(alpha = 0.8f),
+        fontFamily = FontFamily.Monospace,
+        fontSize = 12.sp
+    )
 }
 
 @Composable
@@ -590,14 +683,20 @@ private fun RetroToggleRow(text: String, checked: Boolean, textColor: Color, onT
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun RetroBottomIconButton(icon: String, color: Color, onClick: () -> Unit) {
+private fun RetroBottomIconButton(
+    icon: String,
+    color: Color,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null
+) {
     Box(
         modifier = Modifier
             .size(44.dp)
             .clip(RoundedCornerShape(10.dp))
             .border(1.dp, color.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         contentAlignment = Alignment.Center
     ) {
         Text(text = icon, color = color, fontSize = 20.sp)
