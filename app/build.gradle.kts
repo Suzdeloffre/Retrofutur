@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.gradle.kotlin.dsl.implementation
 
 plugins {
@@ -22,8 +23,28 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // Personal signing key, kept OUTSIDE the repo (../../cles, next to the project folders).
+    // Same key on every computer = updates install without uninstalling (no data loss).
+    // Without the key (e.g. on a CI), builds fall back to the development key.
+    val keystoreFile = rootProject.file("../cles/keystore.properties")
+    val keystore = Properties().apply { if (keystoreFile.exists()) keystoreFile.inputStream().use { load(it) } }
+    if (!keystore.isEmpty) {
+        signingConfigs {
+            create("personal") {
+                storeFile = file(keystore.getProperty("storeFile"))
+                storePassword = keystore.getProperty("storePassword")
+                keyAlias = keystore.getProperty("keyAlias")
+                keyPassword = keystore.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (!keystore.isEmpty) signingConfig = signingConfigs.getByName("personal")
+        }
         release {
+            if (!keystore.isEmpty) signingConfig = signingConfigs.getByName("personal")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
