@@ -86,8 +86,8 @@ class TransportGtfsTest {
         )
         assertEquals(
             listOf(
-                TrainJourney("Besançon Viotte", "08:35", "Belfort-Ville", "09:40", 8 * 3600 + 35 * 60), // Lyon → Mulhouse
-                TrainJourney("Belfort-Ville", "17:05", "Besançon Viotte", "18:10", 17 * 3600 + 5 * 60)
+                TrainJourney("Besançon Viotte", "08:35", "Belfort-Ville", "09:40", 8 * 3600 + 35 * 60, "T1", "BES"), // Lyon → Mulhouse
+                TrainJourney("Belfort-Ville", "17:05", "Besançon Viotte", "18:10", 17 * 3600 + 5 * 60, "T2", "BEL")
             ),
             journeys
         )

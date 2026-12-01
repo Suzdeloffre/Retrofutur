@@ -9,6 +9,10 @@ data class TrainJourney(
     val toName: String,
     val arrivalTime: String,
     val sortKey: Int,
+    /** GTFS trip id (matches the SNCF real-time feed) */
+    val tripId: String = "",
+    /** stop id of the departure station (real-time delays are given per stop) */
+    val fromStopId: String = "",
 )
 
 object TrainJourneys {
@@ -41,6 +45,8 @@ object TrainJourneys {
                     toName = to.stopName,
                     arrivalTime = to.arrivalTime.take(5),
                     sortKey = from.sortKey,
+                    tripId = tripId,
+                    fromStopId = from.stopId,
                 )
             }
             .filter { it.sortKey >= fromSeconds }

@@ -54,9 +54,11 @@ class MainActivity : ComponentActivity() {
                 onOpenCamera = { openCamera() },
                 onOpenMp3 = { openAppInStoreOrWeb("com.spotify.music", "https://open.spotify.com") },
                 onOpenTransportSncf = {
+                    // SNCF Connect's real package (the old "com.sncf.connect" does not exist).
+                    // No public link opens a given train: the app opens on its home screen.
                     openAppInStoreOrWeb(
-                        packageName = "com.sncf.connect",
-                        webUrl = "https://play.google.com/store/apps/details?id=com.sncf.connect"
+                        packageName = "com.vsct.vsc.mobile.horaireetresa.android",
+                        webUrl = "https://www.sncf-connect.com/"
                     )
                 },
                 onOpenTransportOptymo = {

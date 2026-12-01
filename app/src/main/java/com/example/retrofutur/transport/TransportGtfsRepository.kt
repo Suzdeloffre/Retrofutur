@@ -172,6 +172,20 @@ object TransportGtfsRepository {
             )
         }
 
+    /** All the stops of an archive (fast: only stops.txt is read). */
+    fun readStops(archive: File): List<GtfsStop> = ZipFile(archive).use { zip ->
+        val stops = ArrayList<GtfsStop>()
+        zip.csv("stops.txt") { r ->
+            val id = r["stop_id"]
+            val name = r["stop_name"]
+            // location_type 1 = station (parent), the departures are on its child stops
+            if (id.isNotEmpty() && name.isNotEmpty() && r["location_type"] != "1") {
+                stops += GtfsStop(id, name, r["platform_code"].ifEmpty { null }, r["location_type"])
+            }
+        }
+        stops.sortedBy { it.name }
+    }
+
     /** Services running on [date]: calendar.txt (weekdays + range) then calendar_dates.txt exceptions. */
     private fun activeServiceIds(zip: ZipFile, date: LocalDate): Set<String> {
         val day = date.format(GTFS_DATE)

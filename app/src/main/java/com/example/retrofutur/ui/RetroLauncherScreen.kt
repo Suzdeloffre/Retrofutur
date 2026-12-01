@@ -9,8 +9,9 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import androidx.compose.foundation.Canvas
-import com.example.retrofutur.transport.OptymoUiState
-import com.example.retrofutur.transport.SncfUiState
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import com.example.retrofutur.todo.TodoWidgetUiState
 import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.launch
@@ -109,16 +110,7 @@ fun RetroLauncherScreen(
     
     // Use ViewModel for transport data
     val transportVm: TransportViewModel = viewModel()
-    val sncfState by transportVm.sncf.collectAsState()
-    val optymoState by transportVm.optymo.collectAsState()
-    
-    // Tick 30s → just signal the VM to refresh, no calculation in Compose
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(30_000)
-            transportVm.refreshDepartures()
-        }
-    }
+    val transportState by transportVm.state.collectAsState()
     
     // Use ViewModel for TODO widget
     val todoVm: TodoWidgetViewModel = viewModel()
@@ -126,6 +118,19 @@ fun RetroLauncherScreen(
     val showAddDialog by todoVm.showAddDialog.collectAsState()
 
     val pagerState = rememberPagerState(pageCount = { 3 })
+
+    // Battery: departures are recomputed every 30 s only while the TRANSPORT page is shown
+    // AND the screen is on (activity resumed); nothing runs on the other pages or screen off.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(pagerState.currentPage, lifecycleOwner) {
+        if (pagerState.currentPage != 2) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                transportVm.refreshDepartures()
+                delay(30_000)
+            }
+        }
+    }
     val pagerScope = rememberCoroutineScope()
     val pageLabels = listOf("ACCUEIL", "PLANNING", "TRANSPORT")
 
@@ -162,7 +167,8 @@ fun RetroLauncherScreen(
                         )
                         1 -> PlanningPage(terminalGreen, panelDark, todoState, todoVm, onOpenCalendar)
                         else -> TransportPage(
-                            terminalGreen, panelDark, sncfState, optymoState, onOpenTransportSncf
+                            terminalGreen, panelDark, transportState, transportVm,
+                            onOpenTrain = { onOpenTransportSncf() }
                         )
                     }
                 }
@@ -382,92 +388,6 @@ private fun ColumnScope.PlanningPage(
 
     RetroPanel(panelDark, terminalGreen, modifier = Modifier.fillMaxWidth().weight(1f)) {
         AgendaPanelContent(terminalGreen, onOpenCalendar)
-    }
-}
-
-// ── Page 3: trains first, then buses ───────────────────────────────────
-@Composable
-private fun ColumnScope.TransportPage(
-    terminalGreen: Color,
-    panelDark: Color,
-    sncfState: SncfUiState,
-    optymoState: OptymoUiState,
-    onOpenTransportSncf: () -> Unit
-) {
-    RetroPageTitle("TRANSPORT", terminalGreen)
-    Spacer(modifier = Modifier.height(10.dp))
-
-    RetroPanel(panelDark, terminalGreen, modifier = Modifier.fillMaxWidth()) {
-        RetroPanelTitle("[ TRAIN ]", terminalGreen)
-        Spacer(modifier = Modifier.height(8.dp))
-        RetroTransportModeCard(
-            terminalGreen = terminalGreen,
-            title = "SNCF Besançon ↔ Belfort",
-            sourceText = "Ouvre l'application SNCF Connect",
-            onSourceClick = onOpenTransportSncf,
-            content = {
-                when {
-                    sncfState.isLoading -> TransportStatusText(terminalGreen, "> chargement SNCF...")
-                    sncfState.error != null -> TransportStatusText(terminalGreen, "> SNCF erreur: ${sncfState.error}")
-                    sncfState.departures.isEmpty() -> TransportStatusText(terminalGreen, "> aucun train trouvé")
-                    else -> sncfState.departures.forEach { d ->
-                        Text(
-                            text = "> ${d.originTime} - ${d.originName} -> ${d.destinationName} - ${d.destinationTime}",
-                            color = terminalGreen.copy(alpha = 0.9f),
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                            modifier = Modifier.padding(bottom = 2.dp)
-                        )
-                    }
-                }
-            }
-        )
-    }
-
-    Spacer(modifier = Modifier.height(10.dp))
-
-    RetroPanel(panelDark, terminalGreen, modifier = Modifier.fillMaxWidth().weight(1f)) {
-        RetroPanelTitle("[ BUS ]", terminalGreen)
-        Spacer(modifier = Modifier.height(8.dp))
-        when {
-            optymoState.isLoading -> TransportStatusText(terminalGreen, "> chargement du réseau Optymo...")
-            optymoState.error != null -> TransportStatusText(terminalGreen, "> ${optymoState.error}")
-            else -> {
-                val tabs = optymoState.departuresByTab.keys.toList()
-                val selectedTab = remember { mutableStateOf(0) }
-
-                TabRow(
-                    selectedTabIndex = selectedTab.value,
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = Color(0xFF0A1E0A),
-                    contentColor = terminalGreen
-                ) {
-                    tabs.forEachIndexed { idx, label ->
-                        Tab(
-                            selected = selectedTab.value == idx,
-                            onClick = { selectedTab.value = idx },
-                            text = { Text(label, fontSize = 11.sp, fontFamily = FontFamily.Monospace) }
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-
-                val rows = optymoState.departuresByTab[tabs.getOrNull(selectedTab.value)].orEmpty()
-                if (rows.isEmpty()) {
-                    TransportStatusText(terminalGreen, "> aucun bus sur 1h")
-                } else {
-                    rows.forEach { row ->
-                        Text(
-                            text = "> ${row.time} - ${row.route} - ${row.headsign}",
-                            color = terminalGreen.copy(alpha = 0.92f),
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(bottom = 4.dp)
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -890,10 +810,14 @@ private fun Intent?.toBatteryUiState(): BatteryUiState {
 private fun AnalogClock(color: Color) {
     var calendar by remember { mutableStateOf(Calendar.getInstance()) }
 
-    LaunchedEffect(Unit) {
-        while (true) {
-            calendar = Calendar.getInstance()
-            delay(1000)
+    // Battery: the second hand only moves while the screen is on
+    val clockLifecycle = LocalLifecycleOwner.current
+    LaunchedEffect(clockLifecycle) {
+        clockLifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                calendar = Calendar.getInstance()
+                delay(1000)
+            }
         }
     }
 
