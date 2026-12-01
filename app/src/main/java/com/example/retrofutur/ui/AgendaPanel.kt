@@ -178,7 +178,7 @@ private fun AgendaLineRow(line: AgendaLine, terminalGreen: Color, onClick: () ->
         line.countdown?.let {
             Spacer(modifier = Modifier.width(4.dp))
             Text(
-                text = it,
+                text = "$it ·",
                 color = terminalGreen,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 12.sp,

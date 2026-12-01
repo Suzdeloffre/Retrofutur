@@ -185,7 +185,7 @@ private fun BusBoard(green: Color, bus: BusUiState, onToggleStop: (String) -> Un
             val severalStops = bus.stops.count { it.shown } > 1
             bus.rows.forEach { r ->
                 Text(
-                    text = "> ${r.time} ${r.countdown.padEnd(11)} L${r.route} → ${r.headsign}" + if (severalStops) " @${r.stopName}" else "",
+                    text = "> ${r.time} ${r.countdown.padEnd(11)} ${lineLabel(r.route)} → ${r.headsign}" + if (severalStops) " @${r.stopName}" else "",
                     color = green.copy(alpha = 0.92f),
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
@@ -284,6 +284,9 @@ private fun Chip(label: String, selected: Boolean, green: Color, onClick: () -> 
             .padding(horizontal = 10.dp, vertical = 4.dp)
     )
 }
+
+/** "2" → "L2"; names that already have letters (Ginko "L5", "T1") stay as they are. */
+private fun lineLabel(route: String) = if (route.firstOrNull()?.isDigit() == true) "L$route" else route
 
 @Composable
 private fun InfoLine(green: Color, text: String) {
