@@ -2,9 +2,12 @@ package com.example.retrofutur.todo
 
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import com.example.retrofutur.agenda.TodoDeadline
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 
 data class TodoTaskUi(
     val id: Long,
@@ -86,9 +89,49 @@ object TodoWidgetRepository {
             }
         }
 
+    /**
+     * Tasks not completed with a deadline overdue or within the next days, for the AGENDA panel.
+     * An older ToDoToday ignores `?scope=deadlines` and returns today's list: the filter below
+     * keeps only the tasks with a deadline in range, so it stays correct (just less complete).
+     */
+    suspend fun loadDeadlines(context: Context, today: LocalDate = LocalDate.now()): Result<List<TodoDeadline>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                if (!isToDoTodayInstalled(context)) return@runCatching emptyList()
+                val last = today.plusDays(TodoTaskContract.DEADLINES_DAYS_AHEAD)
+                val cursor = context.contentResolver.query(
+                    Uri.parse(TodoTaskContract.DEADLINES_URI), null, null, null, null
+                ) ?: return@runCatching emptyList()
+
+                cursor.use { c ->
+                    val idIdx       = c.getColumnIndexOrThrow(TodoTaskContract.Columns.ID)
+                    val titleIdx    = c.getColumnIndexOrThrow(TodoTaskContract.Columns.TITLE)
+                    val doneIdx     = c.getColumnIndexOrThrow(TodoTaskContract.Columns.IS_COMPLETED)
+                    val deadlineIdx = c.getColumnIndexOrThrow(TodoTaskContract.Columns.DEADLINE)
+
+                    buildList {
+                        while (c.moveToNext()) {
+                            if (c.getInt(doneIdx) == 1) continue
+                            val date = c.getString(deadlineIdx)
+                                ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                                ?: continue
+                            if (date > last) continue
+                            add(TodoDeadline(c.getLong(idIdx), c.getString(titleIdx).orEmpty(), date))
+                        }
+                    }
+                }
+            }
+        }
+
+    /** Opens ToDoToday (its launcher activity), if installed. */
+    fun openToDoToday(context: Context) {
+        val intent = context.packageManager.getLaunchIntentForPackage(TodoTaskContract.PACKAGE_NAME) ?: return
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
     fun isToDoTodayInstalled(context: Context): Boolean =
         runCatching {
-            context.packageManager.getPackageInfo("com.example.todotoday", 0)
+            context.packageManager.getPackageInfo(TodoTaskContract.PACKAGE_NAME, 0)
             true
         }.getOrDefault(false)
 }

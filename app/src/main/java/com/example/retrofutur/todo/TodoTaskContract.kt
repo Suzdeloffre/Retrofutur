@@ -6,6 +6,19 @@ object TodoTaskContract {
     const val TASKS_PATH   = "tasks"
     const val CONTENT_URI  = "content://$AUTHORITY/$TASKS_PATH"
 
+    /** Package of ToDoToday (launch intent, package visibility). */
+    const val PACKAGE_NAME = "com.example.todotoday"
+
+    /**
+     * Optional query parameter on [CONTENT_URI]. Without it the provider returns the active
+     * tasks visible today (default, unchanged). With `scope=deadlines` it returns the tasks
+     * not completed whose deadline is overdue or within [DEADLINES_DAYS_AHEAD] days.
+     */
+    const val PARAM_SCOPE          = "scope"
+    const val SCOPE_DEADLINES      = "deadlines"
+    const val DEADLINES_DAYS_AHEAD = 7L
+    const val DEADLINES_URI        = "$CONTENT_URI?$PARAM_SCOPE=$SCOPE_DEADLINES"
+
     object Columns {
         const val ID           = "id"
         const val TITLE        = "title"
