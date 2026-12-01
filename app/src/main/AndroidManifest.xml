@@ -10,6 +10,10 @@
         <package android:name="com.discord" />
         <package android:name="com.google.android.apps.messaging" />
         <package android:name="com.spotify.music" />
+        <package android:name="com.sec.android.app.clockpackage" />
+        <package android:name="com.google.android.deskclock" />
+        <package android:name="com.samsung.android.calendar" />
+        <package android:name="com.google.android.calendar" />
         <package android:name="com.sncf.connect" />
         <package android:name="com.vsct.vsc.mobile.horaireetresa.android" />
         <package android:name="com.example.todotoday" />

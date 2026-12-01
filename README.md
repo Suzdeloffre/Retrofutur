@@ -14,7 +14,8 @@ L'écran est découpé en **3 pages**, sans défilement, que l'on fait glisser d
   - Appui sur un événement : il s'ouvre dans l'application d'agenda ; `+ AJOUTER` : création d'un nouvel événement.
   - Événements sur la journée entière en tête, événements en cours affichés aujourd'hui, invitations refusées et calendriers masqués exclus.
   - Mise à jour automatique quand l'agenda change ou au retour sur l'écran d'accueil.
-- Notifications affichées dans un encadré.
+- Raccourcis vers les applications natives : appui sur l'**horloge** → Horloge Samsung, sur `[ AGENDA ]` → Samsung Calendar, `MP3` → Spotify.
+- Notifications affichées dans un encadré (`[ AUTORISER ]` ouvre directement le réglage d'accès aux notifications).
 - Icônes d'accès aux messages, aux appels, à WhatsApp et à d'autres applications.
 - **Transports** : prochains trains entre Besançon Viotte et Belfort-Ville (dans les deux sens, y compris les trains
   qui ne font qu'y passer) et prochains bus Optymo à quatre arrêts, à partir des données ouvertes GTFS.

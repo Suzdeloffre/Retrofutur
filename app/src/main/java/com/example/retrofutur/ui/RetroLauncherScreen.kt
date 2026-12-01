@@ -85,6 +85,10 @@ import kotlin.math.sin
 @Composable
 fun RetroLauncherScreen(
     alerts: List<String>,
+    hasNotificationAccess: Boolean,
+    onOpenNotificationAccess: () -> Unit,
+    onOpenClock: () -> Unit,
+    onOpenCalendar: () -> Unit,
     onOpenSms: () -> Unit,
     onOpenDiscord: () -> Unit,
     onOpenWhatsApp: () -> Unit,
@@ -152,10 +156,11 @@ fun RetroLauncherScreen(
                     when (page) {
                         0 -> HomePage(
                             terminalGreen, panelDark, batteryState, networkState, alerts,
+                            hasNotificationAccess, onOpenNotificationAccess, onOpenClock,
                             onOpenSms, onOpenDiscord, onOpenWhatsApp, onOpenDialer, onOpenCamera, onOpenMp3,
                             onOpenHomeSettings, onOpenLock
                         )
-                        1 -> PlanningPage(terminalGreen, panelDark, todoState, todoVm)
+                        1 -> PlanningPage(terminalGreen, panelDark, todoState, todoVm, onOpenCalendar)
                         else -> TransportPage(
                             terminalGreen, panelDark, sncfState, optymoState, onOpenTransportSncf
                         )
@@ -207,6 +212,9 @@ private fun ColumnScope.HomePage(
     batteryState: BatteryUiState,
     networkState: NetworkUiState,
     alerts: List<String>,
+    hasNotificationAccess: Boolean,
+    onOpenNotificationAccess: () -> Unit,
+    onOpenClock: () -> Unit,
     onOpenSms: () -> Unit,
     onOpenDiscord: () -> Unit,
     onOpenWhatsApp: () -> Unit,
@@ -254,7 +262,10 @@ private fun ColumnScope.HomePage(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            AnalogClock(terminalGreen)
+            // Tap the clock: Samsung Clock (alarms, timer…)
+            Box(modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onOpenClock)) {
+                AnalogClock(terminalGreen)
+            }
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -294,7 +305,15 @@ private fun ColumnScope.HomePage(
     RetroPanel(panelDark, terminalGreen, modifier = Modifier.fillMaxWidth().weight(1f)) {
         RetroPanelTitle("[ ALERTES / NOTIFICATIONS ]", terminalGreen)
         Spacer(modifier = Modifier.height(8.dp))
-        if (alerts.isEmpty()) {
+        if (!hasNotificationAccess) {
+            Text(
+                text = "> accès aux notifications : [ AUTORISER ]",
+                color = terminalGreen,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 13.sp,
+                modifier = Modifier.clickable(onClick = onOpenNotificationAccess).padding(vertical = 4.dp)
+            )
+        } else if (alerts.isEmpty()) {
             RetroInfoText("> no problems today", terminalGreen)
         } else {
             alerts.take(6).forEach { alert ->
@@ -318,7 +337,8 @@ private fun ColumnScope.PlanningPage(
     terminalGreen: Color,
     panelDark: Color,
     todoState: TodoWidgetUiState,
-    todoVm: TodoWidgetViewModel
+    todoVm: TodoWidgetViewModel,
+    onOpenCalendar: () -> Unit
 ) {
     RetroPageTitle("PLANNING", terminalGreen)
     Spacer(modifier = Modifier.height(10.dp))
@@ -361,7 +381,7 @@ private fun ColumnScope.PlanningPage(
     Spacer(modifier = Modifier.height(10.dp))
 
     RetroPanel(panelDark, terminalGreen, modifier = Modifier.fillMaxWidth().weight(1f)) {
-        AgendaPanelContent(terminalGreen)
+        AgendaPanelContent(terminalGreen, onOpenCalendar)
     }
 }
 

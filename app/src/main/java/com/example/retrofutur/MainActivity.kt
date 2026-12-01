@@ -8,6 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.provider.AlarmClock
+import com.example.retrofutur.agenda.CalendarEventsRepository
+import androidx.compose.runtime.mutableStateOf
 import android.provider.MediaStore
 import android.provider.Settings
 import android.graphics.Color as AndroidColor
@@ -38,22 +41,18 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            val alerts = if (NotificationManagerCompat.getEnabledListenerPackages(this)
-                    .contains(packageName)
-            ) {
-                NotificationAlertsStore.activeAlerts.value
-            } else {
-                listOf("Active l'accès notifications (⚙ système)")
-            }
-
             RetroLauncherScreen(
-                alerts = alerts,
+                alerts = NotificationAlertsStore.activeAlerts.value,
+                hasNotificationAccess = notificationAccess.value,
+                onOpenNotificationAccess = { openNotificationAccessSettings() },
+                onOpenClock = { openClock() },
+                onOpenCalendar = { openCalendar() },
                 onOpenSms = { openSms() },
                 onOpenDiscord = { openDiscord() },
                 onOpenWhatsApp = { openWhatsApp() },
                 onOpenDialer = { openDialer() },
                 onOpenCamera = { openCamera() },
-                onOpenMp3 = { launchPackage("com.example.retrofutur.mp3", "com.spotify.music") },
+                onOpenMp3 = { openAppInStoreOrWeb("com.spotify.music", "https://open.spotify.com") },
                 onOpenTransportSncf = {
                     openAppInStoreOrWeb(
                         packageName = "com.sncf.connect",
@@ -67,6 +66,33 @@ class MainActivity : ComponentActivity() {
                 onOpenLock = { lockScreen() }
             )
         }
+    }
+
+    /** Notification access (alerts panel), re-checked each time the home screen comes back. */
+    private val notificationAccess = mutableStateOf(false)
+
+    override fun onResume() {
+        super.onResume()
+        notificationAccess.value = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
+    }
+
+    /** Samsung Clock, or the system alarms screen. */
+    private fun openClock() {
+        if (!launchPackage("com.sec.android.app.clockpackage", "com.google.android.deskclock")) {
+            safeStart(Intent(AlarmClock.ACTION_SHOW_ALARMS), "Aucune application horloge")
+        }
+    }
+
+    /** Samsung Calendar, or Google Calendar, or the calendar on today. */
+    private fun openCalendar() {
+        if (!launchPackage("com.samsung.android.calendar", "com.google.android.calendar")) {
+            CalendarEventsRepository.openCalendarApp(this)
+        }
+    }
+
+    /** Settings page where Retrofutur gets the right to read the notifications. */
+    private fun openNotificationAccessSettings() {
+        safeStart(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), "Réglages des notifications indisponibles")
     }
 
     /** After the user grants the device-admin permission: lock right away. */

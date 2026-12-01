@@ -37,7 +37,7 @@ import com.example.retrofutur.agenda.CalendarEventsRepository
  * Tap an event → opens it in the calendar app. "+ AJOUTER" → new event in the calendar app.
  */
 @Composable
-fun AgendaPanelContent(terminalGreen: Color) {
+fun AgendaPanelContent(terminalGreen: Color, onOpenCalendar: () -> Unit) {
     val context = LocalContext.current
     val vm: AgendaViewModel = viewModel()
     val state by vm.state.collectAsState()
@@ -66,7 +66,7 @@ fun AgendaPanelContent(terminalGreen: Color) {
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .weight(1f)
-                    .clickable { CalendarEventsRepository.openCalendarApp(context) }
+                    .clickable(onClick = onOpenCalendar)
             )
             if (state.hasPermission) {
                 Text(
