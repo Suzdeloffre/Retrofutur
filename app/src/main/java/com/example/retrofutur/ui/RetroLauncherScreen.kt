@@ -74,6 +74,7 @@ import com.example.retrofutur.transport.TransportViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.runtime.collectAsState
 import com.example.retrofutur.todo.TodoWidgetViewModel
+import com.example.retrofutur.notifications.AlertItem
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -85,7 +86,7 @@ import kotlin.math.sin
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun RetroLauncherScreen(
-    alerts: List<String>,
+    alerts: List<AlertItem>,
     hasNotificationAccess: Boolean,
     onOpenNotificationAccess: () -> Unit,
     onOpenClock: () -> Unit,
@@ -217,7 +218,7 @@ private fun ColumnScope.HomePage(
     panelDark: Color,
     batteryState: BatteryUiState,
     networkState: NetworkUiState,
-    alerts: List<String>,
+    alerts: List<AlertItem>,
     hasNotificationAccess: Boolean,
     onOpenNotificationAccess: () -> Unit,
     onOpenClock: () -> Unit,
@@ -309,31 +310,7 @@ private fun ColumnScope.HomePage(
 
     // Takes the rest of the page; extra alerts are clipped (no scroll)
     RetroPanel(panelDark, terminalGreen, modifier = Modifier.fillMaxWidth().weight(1f)) {
-        RetroPanelTitle("[ ALERTES / NOTIFICATIONS ]", terminalGreen)
-        Spacer(modifier = Modifier.height(8.dp))
-        if (!hasNotificationAccess) {
-            Text(
-                text = "> accès aux notifications : [ AUTORISER ]",
-                color = terminalGreen,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 13.sp,
-                modifier = Modifier.clickable(onClick = onOpenNotificationAccess).padding(vertical = 4.dp)
-            )
-        } else if (alerts.isEmpty()) {
-            RetroInfoText("> no problems today", terminalGreen)
-        } else {
-            alerts.take(6).forEach { alert ->
-                Text(
-                    text = "> $alert",
-                    color = terminalGreen.copy(alpha = 0.9f),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 13.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(bottom = 3.dp)
-                )
-            }
-        }
+        AlertsPanel(terminalGreen, alerts, hasNotificationAccess, onOpenNotificationAccess)
     }
 }
 
