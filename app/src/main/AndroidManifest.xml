@@ -17,6 +17,11 @@
         <package android:name="com.sncf.connect" />
         <package android:name="com.vsct.vsc.mobile.horaireetresa.android" />
         <package android:name="com.example.todotoday" />
+        <!-- ALERTES panel: app names + "open the app" fallback for any app that posts a notification -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <!-- Permissions pour lire/écrire dans ToDoToday -->
