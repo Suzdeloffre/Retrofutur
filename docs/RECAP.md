@@ -15,6 +15,9 @@ et le portfolio. Chaque dépôt garde le détail dans son historique Git.
 - **Plusieurs réseaux** : trains SNCF Besançon ↔ Belfort, bus Optymo (Belfort), **bus et tram Ginko (Besançon)**.
 - **Filtres** par boutons icônes (🚆 TRAIN / 🚌 BELFORT / 🚋 BESANÇON) et puces par arrêt ; arrêts suivis choisis
   dans l'application (recherche, les deux sens d'un arrêt regroupés), choix mémorisés.
+- Bus et tram : une ligne par départ, **arrêt - heure - dans X min - ligne → destination** (l'arrêt et le bus aux
+  deux extrémités) ; les longues destinations Ginko sont raccourcies (« par … » retiré), seules les lignes entières
+  sont affichées.
 - Trains : **compte à rebours**, **prochain train mis en évidence**, **couleur selon la gare de départ**
   (bleu = depuis Belfort, jaune = depuis Besançon).
 - **Temps réel SNCF** (flux GTFS-RT gratuit de transport.data.gouv.fr) : retard, « à l'heure », SUPPRIMÉ.

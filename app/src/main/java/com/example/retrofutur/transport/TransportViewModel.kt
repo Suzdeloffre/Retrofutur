@@ -268,7 +268,8 @@ class TransportViewModel(app: Application) : AndroidViewModel(app) {
             TransportGtfsRepository.departuresForStopWindow(feed, id, now, now + 3600, emptySet(), limit = 12)
         }
             .sortedBy { it.sortKey }
-            .map { d -> BusRowUi(d.stopName, d.departureTime.take(5), Countdown.label(now, d.sortKey), d.routeLabel, d.headsign) }
+            // Direction = destination only: Ginko adds the route ("Pôle Temis par Gare Viotte et Campus")
+            .map { d -> BusRowUi(d.stopName, d.departureTime.take(5), Countdown.label(now, d.sortKey), d.routeLabel, d.headsign.substringBefore(" par ").trim()) }
             .distinctBy { listOf(it.stopName, it.time, it.route, it.headsign) }
             .take(10)
         updateBusState(net.id) { it.copy(isLoading = false, error = null, stops = stops, rows = rows) }

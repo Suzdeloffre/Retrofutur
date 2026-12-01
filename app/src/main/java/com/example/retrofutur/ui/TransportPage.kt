@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -181,20 +182,20 @@ private fun BusBoard(green: Color, bus: BusUiState, onToggleStop: (String) -> Un
         bus.error != null -> InfoLine(green, "> ${bus.error}")
         bus.stops.isEmpty() -> InfoLine(green, "> aucun arrêt suivi : ＋ arrêts")
         bus.rows.isEmpty() -> InfoLine(green, "> rien dans l'heure")
-        else -> {
-            val severalStops = bus.stops.count { it.shown } > 1
-            bus.rows.forEach { r ->
-                Text(
-                    text = "> ${r.time} ${r.countdown.padEnd(11)} ${lineLabel(r.route)} → ${r.headsign}" + if (severalStops) " @${r.stopName}" else "",
-                    color = green.copy(alpha = 0.92f),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(bottom = 3.dp)
-                )
-            }
-        }
+        // Stop first and bus last (the two most important pieces), time + countdown in between.
+        // FitColumn shows only the lines that fit entirely (no half-cut line at the bottom).
+        else -> FitColumn { bus.rows.forEach { r ->
+            Text(
+                text = "> ${r.stopName} - ${r.time} - ${r.countdown} - ${lineLabel(r.route)} → ${r.headsign}",
+                color = green.copy(alpha = 0.92f),
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                // long Besançon names: wrap instead of cutting the direction of the bus
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(bottom = 3.dp)
+            )
+        } }
     }
 }
 
@@ -283,6 +284,25 @@ private fun Chip(label: String, selected: Boolean, green: Color, onClick: () -> 
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 4.dp)
     )
+}
+
+/** Vertical list that only places the children that fit entirely in the available height. */
+@Composable
+private fun FitColumn(content: @Composable () -> Unit) {
+    Layout(content = content, modifier = Modifier.fillMaxWidth()) { measurables, constraints ->
+        val placeables = measurables.map { it.measure(constraints.copy(minHeight = 0)) }
+        val visible = ArrayList<androidx.compose.ui.layout.Placeable>()
+        var used = 0
+        for (p in placeables) {
+            if (constraints.hasBoundedHeight && used + p.height > constraints.maxHeight) break
+            visible += p
+            used += p.height
+        }
+        layout(constraints.maxWidth, used) {
+            var y = 0
+            visible.forEach { it.placeRelative(0, y); y += it.height }
+        }
+    }
 }
 
 /** "2" → "L2"; names that already have letters (Ginko "L5", "T1") stay as they are. */
