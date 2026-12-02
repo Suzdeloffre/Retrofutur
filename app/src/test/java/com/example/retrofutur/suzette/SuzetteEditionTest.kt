@@ -125,15 +125,15 @@ class SuzetteEditionTest {
         assertEquals(SuzetteEditionState.READ, vm.state.value)
     }
 
-    /** A-19: tapping the envelope starts The Suzette Time through its launch intent */
+    /** A-19: tapping the envelope opens the letter screen of The Suzette Time directly */
     @Test
-    fun A19_tap_startsTheSuzetteTimeLaunchIntent() {
+    fun A19_tap_opensTheLetterScreen() {
         installSuzette()
         assertTrue(SuzetteEditionRepository.open(app))
         val started = shadowOf(app).nextStartedActivity
         assertNotNull(started)
         assertEquals(pkg, started.component?.packageName ?: started.`package`)
-        assertEquals(ComponentName(pkg, "$pkg.ui.MainActivity"), started.component)
+        assertEquals(ComponentName(pkg, "$pkg.ui.LetterActivity"), started.component)
         assertTrue(started.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
     }
 }

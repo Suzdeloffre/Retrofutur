@@ -71,15 +71,21 @@ object SuzetteEditionRepository {
     }.flowOn(Dispatchers.IO)
 
     /**
-     * The letter screen (`.ui.LetterActivity`) is `exported="false"` in The Suzette Time's manifest, so
-     * another app cannot start it: we open the app through its launch intent instead.
+     * The letter screen of The Suzette Time, exported behind the READ_EDITION permission that Retrofutur holds.
      */
+    fun letterIntent(): Intent =
+        Intent().setClassName(SuzetteEditionContract.PACKAGE_NAME, "${SuzetteEditionContract.PACKAGE_NAME}.ui.LetterActivity")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    /** Fallback when the letter screen cannot be started (older version of the app): its launch intent. */
     fun openIntent(context: Context): Intent? =
         context.packageManager.getLaunchIntentForPackage(SuzetteEditionContract.PACKAGE_NAME)
             ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-    /** Returns false when the app is not installed (nothing started). */
+    /** Opens the letter directly, else the app. Returns false when the app is not installed (nothing started). */
     fun open(context: Context): Boolean {
+        if (!isInstalled(context)) return false
+        if (runCatching { context.startActivity(letterIntent()) }.isSuccess) return true
         val intent = openIntent(context) ?: return false
         return runCatching { context.startActivity(intent) }.isSuccess
     }
