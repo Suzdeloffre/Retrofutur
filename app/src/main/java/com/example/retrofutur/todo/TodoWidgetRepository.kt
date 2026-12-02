@@ -124,9 +124,10 @@ object TodoWidgetRepository {
         }
 
     /** Opens ToDoToday (its launcher activity), if installed. */
-    fun openToDoToday(context: Context) {
-        val intent = context.packageManager.getLaunchIntentForPackage(TodoTaskContract.PACKAGE_NAME) ?: return
+    fun openToDoToday(context: Context): Boolean {
+        val intent = context.packageManager.getLaunchIntentForPackage(TodoTaskContract.PACKAGE_NAME) ?: return false
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return true
     }
 
     fun isToDoTodayInstalled(context: Context): Boolean =

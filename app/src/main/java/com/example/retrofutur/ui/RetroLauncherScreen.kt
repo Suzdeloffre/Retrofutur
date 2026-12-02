@@ -12,6 +12,8 @@ import androidx.compose.foundation.Canvas
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import android.widget.Toast
+import com.example.retrofutur.todo.TodoWidgetRepository
 import com.example.retrofutur.todo.TodoWidgetUiState
 import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.launch
@@ -332,7 +334,16 @@ private fun ColumnScope.PlanningPage(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            RetroPanelTitle("[ TODO ]", terminalGreen)
+            val todoContext = LocalContext.current
+            Box(
+                modifier = Modifier
+                    .clickable {
+                        if (!TodoWidgetRepository.openToDoToday(todoContext)) {
+                            Toast.makeText(todoContext, "ToDoToday n'est pas installée", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    .padding(vertical = 4.dp, horizontal = 2.dp)
+            ) { RetroPanelTitle("[ TODO ]", terminalGreen) }
             Text(
                 text = "+ AJOUTER",
                 color = terminalGreen,
