@@ -269,7 +269,7 @@ class TransportViewModel(app: Application) : AndroidViewModel(app) {
         }
             .sortedBy { it.sortKey }
             // Direction = destination only: Ginko adds the route ("Pôle Temis par Gare Viotte et Campus")
-            .map { d -> BusRowUi(d.stopName, d.departureTime.take(5), Countdown.label(now, d.sortKey), d.routeLabel, d.headsign.substringBefore(" par ").trim()) }
+            .map { d -> BusRowUi(d.stopName, d.departureTime.take(5), Countdown.label(now, d.sortKey), d.routeLabel, BusLabels.destination(d.headsign)) }
             .distinctBy { listOf(it.stopName, it.time, it.route, it.headsign) }
             .take(10)
         updateBusState(net.id) { it.copy(isLoading = false, error = null, stops = stops, rows = rows) }
