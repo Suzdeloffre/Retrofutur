@@ -14,6 +14,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import android.widget.Toast
 import com.example.retrofutur.todo.TodoWidgetRepository
+import com.example.retrofutur.suzette.SuzetteEditionState
+import com.example.retrofutur.suzette.SuzetteEnvelope
+import com.example.retrofutur.suzette.SuzetteViewModel
 import com.example.retrofutur.todo.TodoWidgetUiState
 import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.launch
@@ -120,6 +123,10 @@ fun RetroLauncherScreen(
     val todoState by todoVm.state.collectAsState()
     val showAddDialog by todoVm.showAddDialog.collectAsState()
 
+    // The Suzette Time: envelope shown only while today's edition is unread
+    val suzetteVm: SuzetteViewModel = viewModel()
+    val suzetteState by suzetteVm.state.collectAsState()
+
     val pagerState = rememberPagerState(pageCount = { 3 })
 
     // Battery: departures are recomputed every 30 s only while the TRANSPORT page is shown
@@ -165,6 +172,12 @@ fun RetroLauncherScreen(
                         0 -> HomePage(
                             terminalGreen, panelDark, batteryState, networkState, alerts,
                             hasNotificationAccess, onOpenNotificationAccess, onOpenClock,
+                            suzetteState == SuzetteEditionState.UNREAD,
+                            onOpenSuzette = {
+                                if (!suzetteVm.open()) {
+                                    Toast.makeText(context, "The Suzette Time n'est pas installée", Toast.LENGTH_SHORT).show()
+                                }
+                            },
                             onOpenSms, onOpenDiscord, onOpenWhatsApp, onOpenDialer, onOpenCamera, onOpenMp3,
                             onOpenHomeSettings, onOpenLock
                         )
@@ -224,6 +237,8 @@ private fun ColumnScope.HomePage(
     hasNotificationAccess: Boolean,
     onOpenNotificationAccess: () -> Unit,
     onOpenClock: () -> Unit,
+    showSuzetteEnvelope: Boolean,
+    onOpenSuzette: () -> Unit,
     onOpenSms: () -> Unit,
     onOpenDiscord: () -> Unit,
     onOpenWhatsApp: () -> Unit,
@@ -274,6 +289,10 @@ private fun ColumnScope.HomePage(
             // Tap the clock: Samsung Clock (alarms, timer…)
             Box(modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onOpenClock)) {
                 AnalogClock(terminalGreen)
+            }
+            // Unread edition of The Suzette Time: sits in the clock row, so the page height is unchanged
+            if (showSuzetteEnvelope) {
+                SuzetteEnvelope(terminalGreen, onOpenSuzette)
             }
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,

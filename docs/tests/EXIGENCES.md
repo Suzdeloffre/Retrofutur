@@ -23,3 +23,4 @@ Chaque exigence `R-xx` est reliée à un scénario `A-xx` dans [ACCEPTATION.md](
 | R-16 | Un appui sur une alerte ouvre la notification ou l'application d'origine. |
 | R-17 | ⚙ ouvre le choix de l'écran d'accueil par défaut ; 🔒 verrouille l'écran (administrateur de l'appareil demandé au premier appui). |
 | R-18 | Les raccourcis natifs ouvrent les bonnes applications (`[ AGENDA ]` : Samsung Calendar ; appui sur un train : SNCF Connect). |
+| R-19 | Quand l'édition du jour de The Suzette Time est `non_lue` (lue via `content://com.example.thesuzettetime.provider/edition`, permission `READ_EDITION`), la page ACCUEIL affiche une petite enveloppe animée à sceau de cire, dans la rangée de l'horloge (la page garde sa hauteur, sans défilement) ; un appui ouvre The Suzette Time. Rien si l'édition est `lue` ou `absente`, si l'application est absente ou si la permission est refusée (pas de plantage). |

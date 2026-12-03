@@ -16,6 +16,8 @@
         <package android:name="com.google.android.calendar" />
         <package android:name="com.vsct.vsc.mobile.horaireetresa.android" />
         <package android:name="com.example.todotoday" />
+        <!-- The Suzette Time: edition state provider + launch intent (F24) -->
+        <package android:name="com.example.thesuzettetime" />
         <!-- ALERTES panel: app names + "open the app" fallback for any app that posts a notification -->
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -26,6 +28,8 @@
     <!-- Permissions pour lire/écrire dans ToDoToday -->
     <uses-permission android:name="com.example.todotoday.permission.READ_TASKS" />
     <uses-permission android:name="com.example.todotoday.permission.WRITE_TASKS" />
+    <!-- Read-only state of the daily edition of The Suzette Time (envelope on ACCUEIL) -->
+    <uses-permission android:name="com.example.thesuzettetime.permission.READ_EDITION" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.BATTERY_STATS" />
     <uses-permission android:name="android.permission.INTERNET" />
