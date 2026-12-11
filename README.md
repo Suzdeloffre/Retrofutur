@@ -51,4 +51,4 @@ que les trajets du jour et les arrêts affichés.
 
 ---
 
-Projet présenté sur mon portfolio : https://suzdeloffre.github.io/portfolio-BUT3/
+Projet présenté sur mon portfolio : https://suzdeloffre.github.io/portfolio/
