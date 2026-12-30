@@ -22,8 +22,10 @@ import androidx.compose.ui.unit.height
 import com.example.retrofutur.lifequest.LifeQuestUiState
 import com.example.retrofutur.lifequest.LqEvent
 import com.example.retrofutur.lifequest.LqTask
+import com.example.retrofutur.wake.DayWindow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,6 +33,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.ZoneId
+import kotlin.math.hypot
 
 /** Home page of version 3, on the JVM, at the size of the phone without its navigation bar. */
 @RunWith(RobolectricTestRunner::class)
@@ -118,7 +121,30 @@ class HomeScreenTest {
         compose.onNodeWithText("Autoriser l'accès").performClick()
         assert(asked)
         state.value = Fixtures.home.copy(alerts = emptyList())
-        compose.onNodeWithText("Personne ne t'attend.").assertIsDisplayed()
+        compose.onNodeWithText("no problems").assertIsDisplayed()
+    }
+
+    @Test
+    fun A34_noMessageAndNothingPlanned() {
+        show(Fixtures.home.copy(alerts = emptyList(), day = LifeQuestUiState(configured = true, events = emptyList(), tasks = Fixtures.tasks)))
+        compose.onNodeWithText("no problems").assertIsDisplayed()
+        compose.onNodeWithText("whatever happens, happens…").assertIsDisplayed()
+    }
+
+    /** Regression: "0:30", wider than a whole hour, used to overlap the arc of the gauge. */
+    @Test
+    fun A33_endHourWithMinutesStaysOffTheArc() {
+        val window = DayWindow(Fixtures.at(8).toLocalDateTime(), Fixtures.at(0, 30).plusDays(1).toLocalDateTime())
+        show(Fixtures.home.copy(window = window))
+        val dial = compose.onNodeWithTag(DIAL_TAG).fetchSemanticsNode().boundsInRoot
+        val label = compose.onNodeWithText("0:30", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        // Units of the 390 wide drawing: centre of the arc (195, 194), outer line at 118 + 9
+        val k = dial.width / 390f
+        val cx = dial.left + 195 * k
+        val cy = dial.top + 194 * k
+        val distance = hypot(cx.coerceIn(label.left, label.right) - cx, cy.coerceIn(label.top, label.bottom) - cy) / k
+        assertTrue("too close to the arc: $distance", distance > 128f)
+        assertTrue(label.right <= dial.right)
     }
 
     @Test
@@ -160,7 +186,7 @@ class HomeScreenTest {
         assertEquals(2, compose.onAllNodesWithText("LifeQuest ne répond pas").fetchSemanticsNodes().size)
 
         state.value = Fixtures.home.copy(day = LifeQuestUiState(configured = true, events = emptyList(), tasks = emptyList(), offline = true))
-        compose.onNodeWithText("Rien de prévu").assertIsDisplayed()
+        compose.onNodeWithText("whatever happens, happens…").assertIsDisplayed()
         compose.onNodeWithText("Tout est fait").assertIsDisplayed()
         assertEquals(2, compose.onAllNodesWithText("hors ligne").fetchSemanticsNodes().size)
     }

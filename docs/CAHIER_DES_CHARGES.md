@@ -113,6 +113,7 @@ Les numéros de la version 2 sont conservés ; les nouvelles exigences commencen
 | ID | Exigence |
 |---|---|
 | R-17 | Le verrouillage et le choix de l'écran d'accueil par défaut sont dans « autre chose… ». |
+| R-34 | Clins d'œil à Cowboy Bebop : « no problems » quand aucun message n'attend ; « whatever happens, happens… » quand rien n'est prévu, dans la journée et sur l'écran de veille. |
 | R-33 | La jauge commence à l'heure pleine du réveil du matin (8 h 30 donne 8 h) et finit 8 heures avant le réveil du lendemain matin ; sans réveil le lendemain, 8 heures avant l'horaire de celui de ce matin. Sans aucun réveil : de 6 h à 22 h. Si elle finit après minuit, la journée continue jusque-là. Le matin va de 4 h à midi ; le premier réveil sonné compte, pas ses répétitions. |
 | R-32 | Un double appui sur le cadran ou sur un espace vide, dans les deux pages, verrouille l'écran, pour se passer du bouton du téléphone. Un appui sur un bouton, un message ou une tâche ne verrouille jamais. |
 | R-31 | L'application ne demande que les autorisations dont elle se sert. |

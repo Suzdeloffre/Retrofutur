@@ -78,6 +78,7 @@ class CapturesTest {
             window = DayWindow(Fixtures.at(8).toLocalDateTime(), Fixtures.at(0, 30).plusDays(1).toLocalDateTime())
         )
     )
+    @Test fun home_nothing() = home("accueil-rien", Fixtures.home.copy(alerts = emptyList(), day = LifeQuestUiState(configured = true, events = emptyList(), tasks = Fixtures.tasks)))
     @Test fun home_notPaired() = home("accueil-non-configure", Fixtures.home.copy(alerts = emptyList(), alarm = "pas de réveil", day = LifeQuestUiState()))
 
     @Test

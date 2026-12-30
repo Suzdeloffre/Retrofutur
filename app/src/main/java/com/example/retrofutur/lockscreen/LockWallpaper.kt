@@ -45,7 +45,7 @@ internal val SystemWallpaperSetter = WallpaperSetter { context, bitmap, which ->
  */
 object LockWallpaper {
     /** Bump when the drawing changes, so that the picture is set again. */
-    private const val DRAWING_VERSION = 1
+    private const val DRAWING_VERSION = 2
     private const val PREFS = "lock_wallpaper"
     private const val KEY = "drawn"
     /** Id given by the system to our picture: another id means that something replaced it. */
@@ -93,7 +93,7 @@ object LockWallpaper {
     internal fun systemId(context: Context): Int =
         WallpaperManager.getInstance(context).getWallpaperId(WallpaperManager.FLAG_LOCK)
 
-    /** Draws the lock screen picture. [next] null = no line under the porthole. */
+    /** Draws the lock screen picture. [next] null = nothing planned any more. */
     fun render(context: Context, width: Int, height: Int, next: LqEvent?, hideTitle: Boolean): Bitmap {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -104,7 +104,8 @@ object LockWallpaper {
         drawView(canvas)
         drawFrame(canvas)
         drawMagpie(context, canvas)
-        if (next != null) drawNext(context, canvas, formatTime(next.begin), shownTitle(next, hideTitle))
+        if (next == null) drawNothingPlanned(context, canvas)
+        else drawNext(context, canvas, formatTime(next.begin), shownTitle(next, hideTitle))
         return bitmap
     }
 
@@ -269,6 +270,18 @@ object LockWallpaper {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         canvas.drawBitmap(pie, null, RectF(62f, 258f, 310f, 526.6f), paint)
         pie.recycle()
+    }
+
+    /** Takes the place of the next event when there is none. */
+    private fun drawNothingPlanned(context: Context, canvas: Canvas) {
+        val paint = fill(Laiton.Muted.toArgb()).apply {
+            typeface = ResourcesCompat.getFont(context, R.font.dotgothic16_latin)
+            textSize = 20f
+            textAlign = Paint.Align.CENTER
+            isSubpixelText = true
+            isLinearText = true
+        }
+        canvas.drawText("whatever happens, happens…", BASE_WIDTH / 2, TEXT_BASELINE, paint)
     }
 
     /** "15:30  Title" centred under the porthole; a long title ends with an ellipsis. */

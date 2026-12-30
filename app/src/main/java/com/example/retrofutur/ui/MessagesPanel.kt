@@ -43,7 +43,7 @@ fun MessagesPanel(
                 PaneLink("Autoriser l'accès", onOpenNotificationAccess)
             } else {
                 if (dndFiltering) PaneNote("Ne pas déranger : filtré", small = true)
-                if (alerts.isEmpty()) PaneNote("Personne ne t'attend.")
+                if (alerts.isEmpty()) PaneNote("no problems")
                 alerts.forEach { alert ->
                     key(alert.key) { MessageRow(alert, now) { onOpenAlert(alert) } }
                 }

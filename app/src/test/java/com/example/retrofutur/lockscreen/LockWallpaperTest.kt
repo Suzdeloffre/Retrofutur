@@ -157,6 +157,13 @@ class LockWallpaperTest {
     }
 
     @Test
+    fun A34_nothingPlanned_hasItsOwnLine() {
+        val bitmap = LockWallpaper.render(context, 1080, 2408, null, false)
+        val line = (2090..2170).any { y -> (0 until 1080).any { x -> bitmap.getPixel(x, y) != Laiton.Ink.toArgb() } }
+        assertTrue(line)
+    }
+
+    @Test
     fun A30_captures() {
         val folder = File("build/captures").apply { mkdirs() }
         fun capture(name: String, width: Int, height: Int, next: LqEvent?, hide: Boolean = false) {

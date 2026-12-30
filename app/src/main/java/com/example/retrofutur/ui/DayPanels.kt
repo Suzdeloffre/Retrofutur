@@ -42,7 +42,7 @@ fun DayPanel(
 ) {
     BrassPane(title = "journée", tabWidth = 106.dp, onTitleClick = onOpenLifeQuest, modifier = modifier) {
         ScrollHintColumn(Modifier.fillMaxSize().padding(start = 7.dp, end = 3.dp)) {
-            LifeQuestContent(state, state.events, "Rien de prévu", onOpenSettings) { events ->
+            LifeQuestContent(state, state.events, "whatever happens, happens…", onOpenSettings) { events ->
                 events.sortedWith(compareByDescending<LqEvent> { it.allDay }.thenBy { it.begin })
                     .forEach { EventRow(it, events, now) }
             }

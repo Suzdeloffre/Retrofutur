@@ -115,7 +115,9 @@ fun DayDial(now: ZonedDateTime, window: DayWindow, alarm: String, onClick: () ->
             dialLabels(window).forEach { label ->
                 val t = window.progress(label)
                 var at = arcPoint(t, RADIUS + 25)
-                if (t == 0f || t == 1f) at = Offset(at.x + if (t == 0f) -6 else 6, at.y - 22)
+                // "0:30" is wider than "23": further from the arc
+                val aside = if (label.minute == 0) 6 else 15
+                if (t == 0f || t == 1f) at = Offset(at.x + if (t == 0f) -aside else aside, at.y - 22)
                 DialText(
                     dialHour(label), 15f, Laiton.Muted, Laiton.Pixel, k,
                     Modifier.offset(((at.x - 20) * k).dp, ((at.y - 10) * k).dp).width((40 * k).dp)
