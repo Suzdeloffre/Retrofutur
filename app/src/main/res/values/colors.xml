@@ -7,4 +7,6 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <!-- Same as Laiton.Ink, for the window before the first frame -->
+    <color name="laiton_ink">#FF1A132B</color>
 </resources>

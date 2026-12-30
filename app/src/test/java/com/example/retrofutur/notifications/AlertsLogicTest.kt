@@ -74,6 +74,16 @@ class AlertsLogicTest {
         assertFalse(AlertsLogic.isExcludedPackage("com.android.vending", own))
     }
 
+    @Test
+    fun A28_onlyMessagingAppsReachThePanel() {
+        listOf(
+            "com.google.android.apps.messaging", "com.samsung.android.messaging",
+            "com.whatsapp", "com.whatsapp.w4b", "com.discord"
+        ).forEach { assertTrue(it, AlertsLogic.isMessagingPackage(it)) }
+        listOf("com.android.vending", "com.instagram.android", "com.google.android.gm", "android")
+            .forEach { assertFalse(it, AlertsLogic.isMessagingPackage(it)) }
+    }
+
     // ── Do not disturb ────────────────────────────────────────────────────
 
     @Test

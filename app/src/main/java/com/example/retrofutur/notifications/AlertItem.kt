@@ -2,7 +2,7 @@ package com.example.retrofutur.notifications
 
 import android.app.PendingIntent
 
-/** One active notification, as shown in the ALERTES panel of the home screen. */
+/** One active notification, as shown in the "messages" panel of the home screen. */
 data class AlertItem(
     val key: String,
     val packageName: String,
@@ -19,7 +19,7 @@ data class AlertItem(
 data class AlertMessage(val sender: String?, val text: String)
 
 /**
- * Pure logic of the ALERTES panel: no Android calls here, so it runs in JVM unit tests.
+ * Pure logic of the "messages" panel: no Android calls here, so it runs in JVM unit tests.
  */
 object AlertsLogic {
 
@@ -31,6 +31,17 @@ object AlertsLogic {
         packageName == ownPackageName ||
             packageName == "com.android.systemui" ||
             packageName == "android"
+
+    /** Only the messaging apps reach the "messages" panel. */
+    fun isMessagingPackage(packageName: String): Boolean = packageName in MESSAGING_PACKAGES
+
+    private val MESSAGING_PACKAGES = setOf(
+        "com.google.android.apps.messaging",
+        "com.samsung.android.messaging",
+        "com.whatsapp",
+        "com.whatsapp.w4b",
+        "com.discord"
+    )
 
     /**
      * Full text of a notification: the last messages of a conversation if any,
