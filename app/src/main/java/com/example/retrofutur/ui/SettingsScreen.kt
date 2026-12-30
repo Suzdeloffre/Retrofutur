@@ -120,6 +120,7 @@ fun SettingsScreen(
             "Remplace l'image actuelle de l'écran verrouillé.",
             settings.lockWallpaper, onLockWallpaper
         )
+        if (settings.lockWallpaper) PaneNote("Se remet tout seul si une autre image le remplace. Coupe l'option pour en choisir une autre.")
         Toggle("N'afficher que l'heure du rendez-vous", null, settings.hideLockTitle, onHideLockTitle)
 
         Spacer(Modifier.height(20.dp))

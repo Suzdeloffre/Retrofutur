@@ -34,15 +34,18 @@ class LockWallpaperTest {
     private val library = event("Bibliothèque", at(15, 30))
     private val writes = mutableListOf<Int>()
     private var succeed = true
+    private var systemId = 7
 
     @Before
     fun fakeSetter() {
-        LockWallpaper.setter = WallpaperSetter { _, _, which -> writes.add(which); succeed }
+        LockWallpaper.setter = WallpaperSetter { _, _, which -> writes.add(which); if (succeed) systemId++; succeed }
+        LockWallpaper.currentId = { systemId }
     }
 
     @After
     fun realSetter() {
         LockWallpaper.setter = SystemWallpaperSetter
+        LockWallpaper.currentId = LockWallpaper::systemId
     }
 
     private fun at(hour: Int, minute: Int): Long = Calendar.getInstance().run {
@@ -107,6 +110,16 @@ class LockWallpaperTest {
         apply(listOf(library))
         apply(listOf(library), LifeQuestSettings())
         assertTrue(apply(listOf(library)))
+        assertEquals(2, writes.size)
+    }
+
+    /** Bug of 30 December 2026: the old wallpaper came back and ours was never set again. */
+    @Test
+    fun A30_replacedByAnotherWallpaper_isSetAgainOnce() {
+        apply(listOf(library))
+        systemId = -1
+        assertTrue(apply(listOf(library)))
+        assertFalse(apply(listOf(library)))
         assertEquals(2, writes.size)
     }
 

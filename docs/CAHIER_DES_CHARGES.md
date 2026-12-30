@@ -93,7 +93,7 @@ Les numéros de la version 2 sont conservés ; les nouvelles exigences commencen
 | ID | Exigence |
 |---|---|
 | R-27 | Sur demande, Retrofutur dessine le fond de l'écran verrouillé : hublot, pie à la lanterne, puis l'heure et le nom du prochain rendez-vous, sans autre mention. |
-| R-28 | L'option est coupée au départ, car elle remplace l'image actuelle. Elle ne change jamais le fond de l'écran d'accueil. |
+| R-28 | L'option est coupée au départ, car elle remplace l'image actuelle. Elle ne change jamais le fond de l'écran d'accueil. Tant qu'elle est active, le fond se remet s'il a été remplacé. |
 | R-29 | Un réglage permet de n'afficher que l'heure, car cet écran est visible de tous. |
 
 ### Transport

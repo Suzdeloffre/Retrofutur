@@ -48,6 +48,8 @@ object LockWallpaper {
     private const val DRAWING_VERSION = 1
     private const val PREFS = "lock_wallpaper"
     private const val KEY = "drawn"
+    /** Id given by the system to our picture: another id means that something replaced it. */
+    private const val ID = "wallpaper_id"
 
     // Design base of the mock-up (docs/maquettes/v3-laiton.png).
     private const val BASE_WIDTH = 390f
@@ -85,6 +87,12 @@ object LockWallpaper {
 
     internal var setter: WallpaperSetter = SystemWallpaperSetter
 
+    /** Id of the current lock screen wallpaper (negative when it has none of its own). */
+    internal var currentId: (Context) -> Int = ::systemId
+
+    internal fun systemId(context: Context): Int =
+        WallpaperManager.getInstance(context).getWallpaperId(WallpaperManager.FLAG_LOCK)
+
     /** Draws the lock screen picture. [next] null = no line under the porthole. */
     fun render(context: Context, width: Int, height: Int, next: LqEvent?, hideTitle: Boolean): Bitmap {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -100,14 +108,17 @@ object LockWallpaper {
         return bitmap
     }
 
-    /** Sets the picture on the LOCK screen only, if it is turned on and if what it shows changed. True when it was set. */
+    /**
+     * Sets the picture on the LOCK screen only, if it is turned on and if what it shows changed, or if
+     * another wallpaper (phone settings, theme) took its place. True when it was set.
+     */
     @Synchronized
     fun applyIfChanged(context: Context, settings: LifeQuestSettings, events: List<LqEvent>?, nowMillis: Long = System.currentTimeMillis()): Boolean =
         try {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             if (!settings.lockWallpaper) {
                 // Forgotten so that turning the option on again draws again.
-                if (prefs.contains(KEY)) prefs.edit().remove(KEY).apply()
+                if (prefs.contains(KEY)) prefs.edit().remove(KEY).remove(ID).apply()
                 false
             } else if (events == null) {
                 false
@@ -119,7 +130,8 @@ object LockWallpaper {
                     next?.let { formatTime(it.begin) }.orEmpty(),
                     next?.let { shownTitle(it, settings.hideLockTitle) }.orEmpty()
                 ).joinToString("|")
-                if (prefs.getString(KEY, null) == key) {
+                val stillThere = prefs.contains(ID) && prefs.getInt(ID, 0) == currentId(context)
+                if (stillThere && prefs.getString(KEY, null) == key) {
                     false
                 } else {
                     val bitmap = render(context, width, height, next, settings.hideLockTitle)
@@ -128,7 +140,7 @@ object LockWallpaper {
                     } finally {
                         bitmap.recycle()
                     }
-                    if (done) prefs.edit().putString(KEY, key).apply()
+                    if (done) prefs.edit().putString(KEY, key).putInt(ID, currentId(context)).apply()
                     done
                 }
             }
