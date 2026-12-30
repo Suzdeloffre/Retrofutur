@@ -73,7 +73,8 @@ class RetroNotificationListenerService : NotificationListenerService() {
         }
 
         val visible = notifications.filter { sbn ->
-            !AlertsLogic.isExcludedPackage(sbn.packageName, packageName)
+            !AlertsLogic.isExcludedPackage(sbn.packageName, packageName) &&
+                AlertsLogic.isMessagingPackage(sbn.packageName)
         }
         // A group summary ("3 new messages") only repeats its children when they are also there
         val groupsWithChildren = visible
@@ -145,9 +146,7 @@ class RetroNotificationListenerService : NotificationListenerService() {
         when (packageName) {
             "com.whatsapp", "com.whatsapp.w4b" -> "WhatsApp"
             "com.discord" -> "Discord"
-            "com.google.android.apps.messaging" -> "Messages"
-            "com.facebook.orca" -> "Messenger"
-            "com.instagram.android" -> "Instagram"
+            "com.google.android.apps.messaging", "com.samsung.android.messaging" -> "Messages"
             else -> try {
                 packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
             } catch (_: PackageManager.NameNotFoundException) {

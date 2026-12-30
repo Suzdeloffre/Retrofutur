@@ -1,33 +1,40 @@
 package com.example.retrofutur
 
 import android.app.admin.DevicePolicyManager
-import android.content.ComponentName
-import androidx.activity.result.contract.ActivityResultContracts
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.AlarmClock
-import com.example.retrofutur.agenda.CalendarEventsRepository
-import androidx.compose.runtime.mutableStateOf
 import android.provider.MediaStore
 import android.provider.Settings
-import android.graphics.Color as AndroidColor
 import android.widget.Toast
+import android.graphics.Color as AndroidColor
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.mutableStateOf
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.core.view.WindowCompat
 import com.example.retrofutur.admin.RetroDeviceAdminReceiver
-import com.example.retrofutur.notifications.NotificationAlertsStore
-import com.example.retrofutur.ui.RetroLauncherScreen
-
-
+import com.example.retrofutur.lifequest.Pairing
+import com.example.retrofutur.ui.AppEntry
+import com.example.retrofutur.ui.LauncherNavigation
+import com.example.retrofutur.ui.LauncherScreen
+import com.example.retrofutur.ui.Overlay
+import com.example.retrofutur.ui.SystemActions
 
 class MainActivity : ComponentActivity() {
+
+    private val navigation = LauncherNavigation()
+
+    /** Notification access (messages panel), re-checked each time the home screen comes back. */
+    private val notificationAccess = mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -39,43 +46,51 @@ class MainActivity : ComponentActivity() {
             isAppearanceLightNavigationBars = false
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
+        // Only on a fresh start: a recreated activity keeps its old intent
+        if (savedInstanceState == null) handlePairing(intent)
 
-        setContent {
-            RetroLauncherScreen(
-                alerts = NotificationAlertsStore.activeAlerts.value,
-                hasNotificationAccess = notificationAccess.value,
-                onOpenNotificationAccess = { openNotificationAccessSettings() },
-                onOpenClock = { openClock() },
-                onOpenCalendar = { openCalendar() },
-                onOpenSms = { openSms() },
-                onOpenDiscord = { openDiscord() },
-                onOpenWhatsApp = { openWhatsApp() },
-                onOpenDialer = { openDialer() },
-                onOpenCamera = { openCamera() },
-                onOpenMp3 = { openAppInStoreOrWeb("com.spotify.music", "https://open.spotify.com") },
-                onOpenTransportSncf = {
-                    // SNCF Connect's real package (the old "com.sncf.connect" does not exist).
-                    // No public link opens a given train: the app opens on its home screen.
-                    openAppInStoreOrWeb(
-                        packageName = "com.vsct.vsc.mobile.horaireetresa.android",
-                        webUrl = "https://www.sncf-connect.com/"
-                    )
-                },
-                onOpenTransportOptymo = {
-                    openUrl("https://play.google.com/store/search?q=Optymo%20Belfort&c=apps")
-                },
-                onOpenHomeSettings = { openHomeSettings() },
-                onOpenLock = { lockScreen() }
-            )
-        }
+        val system = SystemActions(
+            openClock = ::openClock,
+            openDialer = { safeStart(Intent(Intent.ACTION_DIAL), "Aucune app d'appel détectée") },
+            openCamera = ::openCamera,
+            openLifeQuest = {
+                if (!launchPackage("com.example.lifequest")) toast("LifeQuest n'est pas installée")
+            },
+            openTrainApp = ::openTrainApp,
+            openNotificationAccess = {
+                safeStart(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), "Réglages des notifications indisponibles")
+            },
+            openHomeSettings = { safeStart(Intent(Settings.ACTION_HOME_SETTINGS), "Réglages Home non disponibles") },
+            lockScreen = ::lockScreen,
+            launchApp = ::launchApp
+        )
+        setContent { LauncherScreen(navigation, notificationAccess.value, system) }
     }
 
-    /** Notification access (alerts panel), re-checked each time the home screen comes back. */
-    private val notificationAccess = mutableStateOf(false)
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        if (intent == null) return
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) {
+            navigation.close()
+            navigation.homeRequests++
+        } else {
+            handlePairing(intent)
+        }
+    }
 
     override fun onResume() {
         super.onResume()
         notificationAccess.value = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
+    }
+
+    /** lifequest://pair link: fills the settings screen, nothing is saved before the user confirms. */
+    private fun handlePairing(intent: Intent) {
+        val data = intent.data ?: return
+        if (intent.action != Intent.ACTION_VIEW || data.scheme != "lifequest") return
+        val pairing = Pairing.parse(data.toString())
+        if (pairing == null) toast("Lien de jumelage illisible")
+        navigation.pairing = pairing
+        navigation.overlay = Overlay.SETTINGS
     }
 
     /** Samsung Clock, or the system alarms screen. */
@@ -85,16 +100,33 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Samsung Calendar, or Google Calendar, or the calendar on today. */
-    private fun openCalendar() {
-        if (!launchPackage("com.samsung.android.calendar", "com.google.android.calendar")) {
-            CalendarEventsRepository.openCalendarApp(this)
+    private fun openCamera() {
+        if (!launchPackage("com.sec.android.app.camera", "com.google.android.GoogleCamera")) {
+            safeStart(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA), "Aucune app caméra détectée")
         }
     }
 
-    /** Settings page where Retrofutur gets the right to read the notifications. */
-    private fun openNotificationAccessSettings() {
-        safeStart(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), "Réglages des notifications indisponibles")
+    /**
+     * SNCF Connect (its real package; the old "com.sncf.connect" does not exist).
+     * No public link opens a given train: the app opens on its home screen.
+     */
+    private fun openTrainApp() {
+        val sncf = "com.vsct.vsc.mobile.horaireetresa.android"
+        if (launchPackage(sncf)) return
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$sncf")))
+        } catch (_: ActivityNotFoundException) {
+            safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.sncf-connect.com/")), "Impossible d'ouvrir le lien")
+        }
+    }
+
+    /** An app chosen in the drawer, started like from any launcher. */
+    private fun launchApp(app: AppEntry) {
+        val intent = Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_LAUNCHER)
+            .setComponent(ComponentName(app.packageName, app.activityName))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        safeStart(intent, "Impossible d'ouvrir ${app.label}")
     }
 
     /** After the user grants the device-admin permission: lock right away. */
@@ -117,7 +149,7 @@ class MainActivity : ComponentActivity() {
             putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
             putExtra(
                 DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                "Active cette autorisation pour permettre à RetroFutur de verrouiller l'écran avec le bouton 🔒."
+                "Active cette autorisation pour permettre à RetroFutur de verrouiller l'écran."
             )
         }
         try {
@@ -142,78 +174,16 @@ class MainActivity : ComponentActivity() {
         return false
     }
 
-    private fun openSms() {
-        val opened = launchPackage("com.google.android.apps.messaging")
-        if (!opened) {
-            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MESSAGING)
-            safeStart(intent, "Google Messages non installé")
-        }
-    }
-
-    private fun openDiscord() {
-        val opened = launchPackage("com.discord")
-        if (!opened) {
-            openAppInStoreOrWeb("com.discord", "https://discord.com/download")
-            Toast.makeText(this, "Discord non installé", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun openWhatsApp() {
-        val opened = launchPackage("com.whatsapp", "com.whatsapp.w4b")
-        if (!opened) {
-            openAppInStoreOrWeb("com.whatsapp", "https://www.whatsapp.com/download")
-            Toast.makeText(this, "WhatsApp non installé", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun openDialer() {
-        val dialIntent = Intent(Intent.ACTION_DIAL)
-        safeStart(dialIntent, "Aucune app d'appel détectée")
-    }
-
-    private fun openCamera() {
-        val opened = launchPackage(
-            "com.sec.android.app.camera",
-            "com.google.android.GoogleCamera"
-        )
-        if (!opened) {
-            val cameraIntent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
-            safeStart(cameraIntent, "Aucune app caméra détectée")
-        }
-    }
-
-    private fun openHomeSettings() {
-        val homeSettingsIntent = Intent(Settings.ACTION_HOME_SETTINGS)
-        safeStart(homeSettingsIntent, "Réglages Home non disponibles")
-    }
-
-    private fun openUrl(url: String) {
-        val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-        safeStart(browserIntent, "Impossible d'ouvrir le lien")
-    }
-
-    private fun openAppInStoreOrWeb(packageName: String, webUrl: String) {
-        if (launchPackage(packageName)) {
-            return
-        }
-
-        val marketIntent = Intent(
-            Intent.ACTION_VIEW,
-            Uri.parse("market://details?id=$packageName")
-        )
-        try {
-            startActivity(marketIntent)
-        } catch (_: ActivityNotFoundException) {
-            openUrl(webUrl)
-        }
-    }
-
     /** Opens [intent]; shows [errorMessage] only if nothing can handle it. */
     private fun safeStart(intent: Intent, errorMessage: String) {
         try {
             startActivity(intent)
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, errorMessage, Toast.LENGTH_SHORT).show()
+            toast(errorMessage)
+        } catch (_: SecurityException) {
+            toast(errorMessage)
         }
     }
+
+    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 }
