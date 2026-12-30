@@ -70,7 +70,8 @@ data class HomeActions(
     val complete: (LqTask) -> Unit = {},
     val call: () -> Unit = {},
     val photo: () -> Unit = {},
-    val openDrawer: () -> Unit = {}
+    val openDrawer: () -> Unit = {},
+    val lock: () -> Unit = {}
 )
 
 /** Home page: gauge of the day, messages, day and tasks, call and photo. It never scrolls as a whole. */
@@ -81,6 +82,7 @@ fun HomePage(state: HomeState, actions: HomeActions, modifier: Modifier = Modifi
         modifier
             .fillMaxSize()
             .testTag(HOME_TAG)
+            .onDoubleTap(actions.lock)
             // Swipe up outside the scrolling panels (they consume their own drags)
             .pointerInput(Unit) {
                 var dragged = 0f
@@ -92,7 +94,7 @@ fun HomePage(state: HomeState, actions: HomeActions, modifier: Modifier = Modifi
     ) {
         // Above the messages panel: the magpie may overlap its tab early in the morning
         Box(Modifier.zIndex(1f)) {
-            DayDial(state.now, state.alarm, actions.openClock)
+            DayDial(state.now, state.alarm, actions.openClock, actions.lock)
             if (state.status.isNotEmpty()) {
                 Text(
                     state.status, color = Laiton.Muted, fontFamily = Laiton.Body,

@@ -11,10 +11,13 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import com.example.retrofutur.lifequest.LifeQuestUiState
 import com.example.retrofutur.lifequest.LqEvent
@@ -174,6 +177,9 @@ class HomeScreenTest {
         compose.onNodeWithText("Appel").performClick()
         compose.onNodeWithText("Photo").performClick()
         compose.onNodeWithTag(DIAL_TAG).performClick()
+        // The dial waits for a possible second tap (double tap locks the screen)
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
         assertEquals(listOf("lq", "lq", "call", "photo", "clock"), calls)
     }
 
@@ -183,6 +189,38 @@ class HomeScreenTest {
         show(actions = HomeActions(openDrawer = { opened++ }))
         compose.onNodeWithTag(DIAL_TAG).performTouchInput { swipeUp(startY = bottom * 0.9f, endY = top) }
         assertEquals(1, opened)
+    }
+
+    @Test
+    fun A32_doubleTapLocks_onTheDialAndOnEmptySpace() {
+        var locked = 0
+        var clock = 0
+        show(actions = HomeActions(lock = { locked++ }, openClock = { clock++ }))
+        compose.onNodeWithTag(DIAL_TAG).performTouchInput { doubleClick() }
+        compose.waitForIdle()
+        assertEquals(1, locked)
+        assertEquals(0, clock)
+
+        // Left edge of the page, beside the panels
+        compose.onNodeWithTag(HOME_TAG).performTouchInput { doubleClick(Offset(4.dp.toPx(), height * 0.6f)) }
+        compose.waitForIdle()
+        assertEquals(2, locked)
+    }
+
+    @Test
+    fun A32_singleTapOnTheDialStillOpensTheClock_andButtonsNeverLock() {
+        var locked = 0
+        var clock = 0
+        var photo = 0
+        show(actions = HomeActions(lock = { locked++ }, openClock = { clock++ }, photo = { photo++ }))
+        compose.onNodeWithTag(DIAL_TAG).performClick()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        assertEquals(1, clock)
+        compose.onNodeWithText("Photo").performTouchInput { doubleClick() }
+        compose.waitForIdle()
+        assertEquals(2, photo)
+        assertEquals(0, locked)
     }
 
     @Test

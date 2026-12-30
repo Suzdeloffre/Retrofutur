@@ -2,7 +2,8 @@ package com.example.retrofutur.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -75,14 +76,19 @@ private fun arcPoint(t: Float, radius: Float): Offset {
  * Gauge of the waking day: arc from 7:00 to 23:00, the magpie carrying its lantern at the current
  * time, date, clock and next alarm in the middle. Its texts ignore the system font size.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun DayDial(now: ZonedDateTime, alarm: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun DayDial(now: ZonedDateTime, alarm: String, onClick: () -> Unit, onDoubleClick: () -> Unit, modifier: Modifier = Modifier) {
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
             .aspectRatio(WIDTH / HEIGHT)
             .testTag(DIAL_TAG)
-            .clickable(onClickLabel = "ouvrir l'horloge", onClick = onClick)
+            .combinedClickable(
+                onClickLabel = "ouvrir l'horloge",
+                onDoubleClick = onDoubleClick,
+                onClick = onClick
+            )
     ) {
         val k = maxWidth.value / WIDTH
         val density = LocalDensity.current

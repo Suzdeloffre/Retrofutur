@@ -21,6 +21,7 @@ L'ancienne version est conservée dans la branche `version-2`.
 - **Journée** et **cinq tâches**, lues dans mon application LifeQuest ; une tâche se coche depuis l'accueil.
 - **Appel** et **Photo**. Pour le reste, « autre chose… » : on tape le nom de l'application, rien n'est suggéré.
 - **Transports**, sur une seconde page : trains Besançon ↔ Belfort en temps réel, bus Optymo et Ginko.
+- **Double appui** sur le cadran ou un espace vide : verrouille l'écran, sans le bouton du téléphone.
 - **Écran de veille** assorti, en option : l'heure et le nom du prochain rendez-vous.
 
 ## Relier LifeQuest

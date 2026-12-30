@@ -173,11 +173,14 @@ fun LauncherScreen(navigation: LauncherNavigation, hasNotificationAccess: Boolea
                             complete = lifeQuest::complete,
                             call = system.openDialer,
                             photo = system.openCamera,
-                            openDrawer = openDrawer
+                            openDrawer = openDrawer,
+                            lock = system.lockScreen
                         )
                     )
                 } else {
-                    TransportPage(transportState, transport, onOpenTrain = { system.openTrainApp() })
+                    Box(Modifier.fillMaxSize().onDoubleTap(system.lockScreen)) {
+                        TransportPage(transportState, transport, onOpenTrain = { system.openTrainApp() })
+                    }
                 }
             }
             BottomLine(

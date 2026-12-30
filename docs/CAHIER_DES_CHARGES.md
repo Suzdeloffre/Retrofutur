@@ -113,6 +113,7 @@ Les numéros de la version 2 sont conservés ; les nouvelles exigences commencen
 | ID | Exigence |
 |---|---|
 | R-17 | Le verrouillage et le choix de l'écran d'accueil par défaut sont dans « autre chose… ». |
+| R-32 | Un double appui sur le cadran ou sur un espace vide, dans les deux pages, verrouille l'écran, pour se passer du bouton du téléphone. Un appui sur un bouton, un message ou une tâche ne verrouille jamais. |
 | R-31 | L'application ne demande que les autorisations dont elle se sert. |
 
 ### Exigences de la version 2 abandonnées
