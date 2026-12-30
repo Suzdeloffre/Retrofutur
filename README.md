@@ -1,54 +1,51 @@
 # Retrofutur
 
-Application mobile écrite en **Kotlin** (Jetpack Compose) qui remplace l'écran d'accueil du téléphone par quelques éléments seulement, pour limiter la distraction.
+Écran d'accueil Android écrit en **Kotlin** (Jetpack Compose). Il montre l'essentiel et rien d'autre, pour utiliser
+son téléphone de façon délibérée.
+
+![Accueil et écran de veille de la version 3](docs/maquettes/v3-laiton.png)
+
+*Maquette, données fictives. La pie à la lanterne est mon logo.*
+
+## Pourquoi une version 3
+
+La version 2 était devenue un tableau de bord : plus j'y ajoutais d'éléments, plus elle perdait son sens, et j'ai
+cessé de l'utiliser. La version 3 revient à l'objectif de départ : un **sas** que l'on traverse, puis on repose le téléphone.
+Le résumé des changements est en page de garde du [cahier des charges](docs/CAHIER_DES_CHARGES.md).
+L'ancienne version est conservée dans la branche `version-2`.
 
 ## Fonctionnalités
 
-L'écran est découpé en **3 pages**, sans défilement, que l'on fait glisser de gauche à droite :
-`ACCUEIL` (horloge, applications, alertes), `PLANNING` (tâches et agenda), `TRANSPORT` (trains puis bus).
-À côté de l'horloge : ⚙ ouvre le choix de l'écran d'accueil par défaut (pour revenir au lanceur du téléphone),
-🔒 verrouille l'écran (autorisation « administrateur de l'appareil » demandée au premier appui).
+- **Heure et jauge de la journée** (7 h à 23 h) : la lanterne de la pie marque l'instant présent ; un appui ouvre les réveils.
+- **Messages** SMS, WhatsApp et Discord, en texte complet. Le panneau garde sa taille et défile ; un triangle ▼ signale la suite.
+- **Journée** et **cinq tâches**, lues dans mon application LifeQuest ; une tâche se coche depuis l'accueil.
+- **Appel** et **Photo**. Pour le reste, « autre chose… » : on tape le nom de l'application, rien n'est suggéré.
+- **Transports**, sur une seconde page : trains Besançon ↔ Belfort en temps réel, bus Optymo et Ginko.
+- **Écran de veille** assorti, en option : l'heure et le nom du prochain rendez-vous.
 
-- **Horloge et tâches du jour** : les tâches de mon application [ToDoToday](https://github.com/Suzdeloffre/ToDoToday), à cocher ou à ajouter directement depuis l'écran d'accueil.
-- **Agenda** : les événements des 7 prochains jours de l'agenda du téléphone (Samsung Calendar, Google Agenda…), regroupés par jour (`AUJOURD'HUI`, `DEMAIN`, `VEN 04/12`).
-  - Appui sur un événement : il s'ouvre dans l'application d'agenda ; `+ AJOUTER` : création d'un nouvel événement.
-  - Événements sur la journée entière en tête, événements en cours affichés aujourd'hui, invitations refusées et calendriers masqués exclus.
-  - Mise à jour automatique quand l'agenda change ou au retour sur l'écran d'accueil.
-- Raccourcis vers les applications natives : appui sur l'**horloge** → Horloge Samsung, sur `[ AGENDA ]` → Samsung Calendar, `MP3` → Spotify.
-- Notifications affichées dans un encadré (`[ AUTORISER ]` ouvre directement le réglage d'accès aux notifications).
-- Icônes d'accès aux messages, aux appels, à WhatsApp et à d'autres applications.
-- **Transports** : prochains trains entre Besançon Viotte et Belfort-Ville (dans les deux sens, y compris les trains
-  qui ne font qu'y passer) et prochains bus Optymo à quatre arrêts, à partir des données ouvertes GTFS.
+## Relier LifeQuest
 
-## Agenda : fonctionnement
-
-Le panneau lit l'agenda **en lecture seule** via la base de calendriers partagée d'Android (`CalendarContract.Instances`),
-celle qu'utilisent Samsung Calendar et Google Agenda : aucune donnée ne quitte le téléphone.
-La permission `READ_CALENDAR` est demandée depuis le panneau (`> accès à l'agenda : [ AUTORISER ]`).
-
-Les événements « journée entière » sont enregistrés par Android à minuit UTC : ils sont lus en UTC pour ne pas
-glisser au jour précédent dans un fuseau en retard sur UTC.
-
-```bash
-./gradlew testDebugUnitTest   # tests de l'agenda et des horaires (GTFS)
-./gradlew assembleDebug       # APK dans app/build/outputs/apk/debug/
-```
+Dans LifeQuest, Réglages > Téléphone, créer un jeton d'appareil. Dans Retrofutur, « autre chose… » > Réglages, coller le
+lien de jumelage, puis « Vérifier et relier ». L'adresse doit être en https. Le jeton reste dans l'espace privé de
+l'application, qui est exclue des sauvegardes.
 
 ## Transports : fonctionnement
 
-Les horaires viennent des fichiers GTFS ouverts de la SNCF et d'Optymo (lien permanent data.gouv.fr).
-Ils sont téléchargés **une fois par jour** dans le cache de l'application (la copie de la veille sert hors connexion),
-puis lus dans l'ordre nécessaire quel que soit l'ordre des fichiers dans l'archive, en ne gardant en mémoire
-que les trajets du jour et les arrêts affichés.
+Les horaires viennent des fichiers GTFS ouverts de la SNCF, d'Optymo et de Ginko, téléchargés **une fois par jour**
+(la copie de la veille sert hors connexion). Seuls les trajets du jour et les arrêts suivis sont gardés en mémoire.
 
-## Évolutions prévues
+## Construire et tester
 
-- Choisir les arrêts de bus depuis l'application.
+```bash
+scripts/tests.sh --build   # tests, APK de débogage, puis scénarios à vérifier à la main
+```
+
+Voir [docs/tests](docs/tests/README.md). Polices sous licence libre : [docs/licences](docs/licences).
 
 ## Statut
 
-🚧 Projet personnel en cours.
+🚧 Projet personnel en cours : la version 3 est codée et testée, elle reste à éprouver au quotidien.
 
 ---
 
-Projet présenté sur mon portfolio : https://suzdeloffre.github.io/portfolio-BUT3/
+Projet présenté sur mon portfolio : https://suzdeloffre.github.io/portfolio/

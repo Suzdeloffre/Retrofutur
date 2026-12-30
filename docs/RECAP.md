@@ -72,6 +72,6 @@ et le portfolio. Chaque dépôt garde le détail dans son historique Git.
 - LifeQuest : les 25 mêmes cas de récurrence (Vitest), vérifiés dans trois fuseaux horaires.
 
 ## Portfolio
-- En ligne : https://suzdeloffre.github.io/portfolio-BUT3/ (déploiement automatique à chaque push).
+- En ligne : https://suzdeloffre.github.io/portfolio/ (déploiement automatique à chaque push).
 - Formulaire de contact relié à Formspree, CV FR / EN avec liens, polices et palette unifiées, accessibilité,
   captures de Retrofutur et Farkle (données fictives), chiffres PlazaTango retirés en attendant l'accord.
