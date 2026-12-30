@@ -25,6 +25,7 @@ import com.example.retrofutur.transport.TrainUiState
 import com.example.retrofutur.transport.TransportNetworks
 import com.example.retrofutur.transport.TransportUiState
 import com.example.retrofutur.ui.theme.Laiton
+import com.example.retrofutur.wake.DayWindow
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -70,6 +71,13 @@ class CapturesTest {
     @Test fun home_seven() = home("accueil-7h", Fixtures.home.copy(now = Fixtures.at(7), unreadEdition = true, status = "62 %\nhors ligne"))
     @Test fun home_fifteen() = home("accueil-15h", Fixtures.home.copy(now = Fixtures.at(15), unreadEdition = true))
     @Test fun home_twentyThree() = home("accueil-23h", Fixtures.home.copy(now = Fixtures.at(23), unreadEdition = true))
+    @Test fun home_lateAlarm() = home(
+        "accueil-reveil-8h30",
+        Fixtures.home.copy(
+            now = Fixtures.at(23, 10), alarm = "réveil 8:30",
+            window = DayWindow(Fixtures.at(8).toLocalDateTime(), Fixtures.at(0, 30).plusDays(1).toLocalDateTime())
+        )
+    )
     @Test fun home_notPaired() = home("accueil-non-configure", Fixtures.home.copy(alerts = emptyList(), alarm = "pas de réveil", day = LifeQuestUiState()))
 
     @Test

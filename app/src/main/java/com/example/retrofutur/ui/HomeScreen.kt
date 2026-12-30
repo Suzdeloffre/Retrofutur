@@ -42,6 +42,9 @@ import com.example.retrofutur.lifequest.LqTask
 import com.example.retrofutur.notifications.AlertItem
 import com.example.retrofutur.suzette.SuzetteEnvelope
 import com.example.retrofutur.ui.theme.Laiton
+import com.example.retrofutur.wake.DayWindow
+import com.example.retrofutur.wake.WakeDay
+import com.example.retrofutur.wake.WakeMemory
 import java.time.ZonedDateTime
 
 const val HOME_TAG = "home_page"
@@ -51,6 +54,7 @@ const val MESSAGES_TAG = "messages_panel"
 data class HomeState(
     val now: ZonedDateTime,
     val alarm: String = "pas de réveil",
+    val window: DayWindow = WakeDay.window(now.toLocalDateTime(), WakeMemory(), now.zone),
     val status: String = "",
     val unreadEdition: Boolean = false,
     val alerts: List<AlertItem> = emptyList(),
@@ -94,7 +98,7 @@ fun HomePage(state: HomeState, actions: HomeActions, modifier: Modifier = Modifi
     ) {
         // Above the messages panel: the magpie may overlap its tab early in the morning
         Box(Modifier.zIndex(1f)) {
-            DayDial(state.now, state.alarm, actions.openClock, actions.lock)
+            DayDial(state.now, state.window, state.alarm, actions.openClock, actions.lock)
             if (state.status.isNotEmpty()) {
                 Text(
                     state.status, color = Laiton.Muted, fontFamily = Laiton.Body,

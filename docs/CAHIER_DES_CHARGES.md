@@ -68,7 +68,7 @@ Les numéros de la version 2 sont conservés ; les nouvelles exigences commencen
 |---|---|
 | R-01 | L'écran d'accueil a 2 pages, ACCUEIL et TRANSPORT, que l'on fait glisser. La page ne défile pas ; seul le contenu des panneaux défile. |
 | R-02 | L'accueil montre, de haut en bas : l'heure et sa jauge, les messages, la journée et les tâches côte à côte, puis Appel et Photo. |
-| R-20 | La jauge entoure l'heure et se remplit de 7 h à 23 h. La lanterne de la pie marque l'instant présent. Le prochain réveil est écrit sous l'heure. Un appui ouvre l'horloge du téléphone (réveils). |
+| R-20 | La jauge entoure l'heure et se remplit pendant la journée éveillée (R-33). La lanterne de la pie marque l'instant présent. Le prochain réveil est écrit sous l'heure. Un appui ouvre l'horloge du téléphone (réveils). |
 | R-15 | Le panneau « messages » affiche les notifications des SMS, de WhatsApp et de Discord, avec leur **texte complet** tel que la notification le fournit, les plus récentes d'abord, en respectant « Ne pas déranger ». |
 | R-16 | Un appui sur un message ouvre la conversation, ou à défaut l'application. |
 | R-21 | Un panneau garde sa taille quel que soit le nombre d'éléments. S'il y en a trop, son contenu défile et **un petit triangle ▼** signale qu'il reste quelque chose plus bas. Il disparaît une fois tout en bas. Règle commune aux messages, à la journée et aux tâches. |
@@ -113,6 +113,7 @@ Les numéros de la version 2 sont conservés ; les nouvelles exigences commencen
 | ID | Exigence |
 |---|---|
 | R-17 | Le verrouillage et le choix de l'écran d'accueil par défaut sont dans « autre chose… ». |
+| R-33 | La jauge commence à l'heure pleine du réveil du matin (8 h 30 donne 8 h) et finit 8 heures avant le réveil du lendemain matin ; sans réveil le lendemain, 8 heures avant l'horaire de celui de ce matin. Sans aucun réveil : de 6 h à 22 h. Si elle finit après minuit, la journée continue jusque-là. Le matin va de 4 h à midi ; le premier réveil sonné compte, pas ses répétitions. |
 | R-32 | Un double appui sur le cadran ou sur un espace vide, dans les deux pages, verrouille l'écran, pour se passer du bouton du téléphone. Un appui sur un bouton, un message ou une tâche ne verrouille jamais. |
 | R-31 | L'application ne demande que les autorisations dont elle se sert. |
 

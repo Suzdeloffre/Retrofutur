@@ -33,9 +33,10 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.retrofutur.R
-import com.example.retrofutur.lifequest.DayLogic
+import com.example.retrofutur.wake.DayWindow
 import com.example.retrofutur.ui.theme.Laiton
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -54,6 +55,18 @@ fun alarmLabel(triggerMillis: Long?, nowMillis: Long, zone: ZoneId): String {
     return "réveil " + DateTimeFormatter.ofPattern(pattern, Locale.FRANCE).format(at)
 }
 
+/** Hours written around the dial: both ends, then 4 and 12 hours after the start when there is room. */
+internal fun dialLabels(window: DayWindow): List<LocalDateTime> {
+    val between = listOf(4L, 12L).map(window.start::plusHours)
+        // Neither against the end, nor at the top where the magpie flies
+        .filter { it <= window.end.minusHours(2) && window.progress(it) !in 0.4f..0.6f }
+    return listOf(window.start) + between + window.end
+}
+
+/** "8", or "0:30" when it is not a whole hour. */
+internal fun dialHour(at: LocalDateTime): String =
+    DateTimeFormatter.ofPattern(if (at.minute == 0) "H" else "H:mm").format(at)
+
 // Geometry of the mockup, in units of a 390 wide drawing
 private const val WIDTH = 390f
 private const val HEIGHT = 264f
@@ -66,19 +79,19 @@ private const val BIRD_HEIGHT = BIRD_WIDTH * 360f / 332f
 private const val LANTERN_X = 0.765f
 private const val LANTERN_Y = 0.775f
 
-/** Point of the 240° arc at [t] (0 = 7:00, 1 = 23:00). */
+/** Point of the 240° arc at [t] (0 = start of the day, 1 = its end). */
 private fun arcPoint(t: Float, radius: Float): Offset {
     val angle = Math.toRadians((210f - 240f * t).toDouble())
     return Offset(CX + radius * cos(angle).toFloat(), CY - radius * sin(angle).toFloat())
 }
 
 /**
- * Gauge of the waking day: arc from 7:00 to 23:00, the magpie carrying its lantern at the current
+ * Gauge of the waking day: arc over [window], the magpie carrying its lantern at the current
  * time, date, clock and next alarm in the middle. Its texts ignore the system font size.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun DayDial(now: ZonedDateTime, alarm: String, onClick: () -> Unit, onDoubleClick: () -> Unit, modifier: Modifier = Modifier) {
+fun DayDial(now: ZonedDateTime, window: DayWindow, alarm: String, onClick: () -> Unit, onDoubleClick: () -> Unit, modifier: Modifier = Modifier) {
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
@@ -92,18 +105,19 @@ fun DayDial(now: ZonedDateTime, alarm: String, onClick: () -> Unit, onDoubleClic
     ) {
         val k = maxWidth.value / WIDTH
         val density = LocalDensity.current
-        val progress = DayLogic.progress(now.toLocalTime())
+        val progress = window.progress(now.toLocalDateTime())
         val point = arcPoint(progress, RADIUS)
 
         CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1f)) {
-            Canvas(Modifier.fillMaxSize()) { drawDial(progress) }
+            Canvas(Modifier.fillMaxSize()) { drawDial(progress, window) }
 
             // Hour labels
-            listOf(7, 11, 19, 23).forEach { hour ->
-                var at = arcPoint((hour - 7) / 16f, RADIUS + 25)
-                if (hour == 7 || hour == 23) at = Offset(at.x + if (hour == 7) -6 else 6, at.y - 22)
+            dialLabels(window).forEach { label ->
+                val t = window.progress(label)
+                var at = arcPoint(t, RADIUS + 25)
+                if (t == 0f || t == 1f) at = Offset(at.x + if (t == 0f) -6 else 6, at.y - 22)
                 DialText(
-                    "$hour", 15f, Laiton.Muted, Laiton.Pixel, k,
+                    dialHour(label), 15f, Laiton.Muted, Laiton.Pixel, k,
                     Modifier.offset(((at.x - 20) * k).dp, ((at.y - 10) * k).dp).width((40 * k).dp)
                 )
             }
@@ -156,7 +170,18 @@ private fun DialText(text: String, size: Float, color: Color, family: FontFamily
     }
 }
 
-private fun DrawScope.drawDial(progress: Float) {
+private fun DrawScope.drawMark(t: Float, major: Boolean, k: Float) {
+    val from = arcPoint(t, RADIUS - 17)
+    val to = arcPoint(t, RADIUS - if (major) 29 else 24)
+    drawLine(
+        color = Laiton.Brass,
+        start = Offset(from.x * k, from.y * k),
+        end = Offset(to.x * k, to.y * k),
+        strokeWidth = (if (major) 2f else 1f) * k
+    )
+}
+
+private fun DrawScope.drawDial(progress: Float, window: DayWindow) {
     val k = size.width / WIDTH
     fun at(p: Offset) = Offset(p.x * k, p.y * k)
     fun arc(radius: Float, color: Color, width: Float, from: Float = 0f, to: Float = 1f) {
@@ -177,14 +202,13 @@ private fun DrawScope.drawDial(progress: Float) {
     arc(RADIUS, Laiton.Track, 15f)
     if (progress > 0f) arc(RADIUS, Laiton.Coral, 9f, 0f, progress)
 
-    for (i in 0..32) {
-        val major = i % 8 == 0
-        drawLine(
-            color = Laiton.Brass,
-            start = at(arcPoint(i / 32f, RADIUS - 17)),
-            end = at(arcPoint(i / 32f, RADIUS - if (major) 29 else 24)),
-            strokeWidth = (if (major) 2f else 1f) * k
-        )
+    // One mark every half hour, a long one every 4 hours and at the end
+    var mark = window.start
+    var index = 0
+    while (mark <= window.end) {
+        drawMark(window.progress(mark), major = index % 8 == 0 || mark == window.end, k)
+        mark = mark.plusMinutes(30)
+        index++
     }
 
     // Halo behind the lantern

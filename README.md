@@ -16,7 +16,7 @@ L'ancienne version est conservée dans la branche `version-2`.
 
 ## Fonctionnalités
 
-- **Heure et jauge de la journée** (7 h à 23 h) : la lanterne de la pie marque l'instant présent ; un appui ouvre les réveils.
+- **Heure et jauge de la journée**, calée sur le réveil du matin et celui du lendemain : la lanterne de la pie marque l'instant présent ; un appui ouvre les réveils.
 - **Messages** SMS, WhatsApp et Discord, en texte complet. Le panneau garde sa taille et défile ; un triangle ▼ signale la suite.
 - **Journée** et **cinq tâches**, lues dans mon application LifeQuest ; une tâche se coche depuis l'accueil.
 - **Appel** et **Photo**. Pour le reste, « autre chose… » : on tape le nom de l'application, rien n'est suggéré.

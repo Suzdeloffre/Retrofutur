@@ -4,6 +4,7 @@ import com.example.retrofutur.lifequest.LifeQuestUiState
 import com.example.retrofutur.lifequest.LqEvent
 import com.example.retrofutur.lifequest.LqTask
 import com.example.retrofutur.notifications.AlertItem
+import com.example.retrofutur.wake.DayWindow
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -44,6 +45,6 @@ object Fixtures {
     val day = LifeQuestUiState(configured = true, events = events, tasks = tasks)
 
     val home = HomeState(
-        now = at(14, 32), alarm = "réveil 7:00", status = "62 %", alerts = messages, day = day
+        now = at(14, 32), alarm = "réveil 7:00", window = DayWindow(at(7).toLocalDateTime(), at(23).toLocalDateTime()), status = "62 %", alerts = messages, day = day
     )
 }

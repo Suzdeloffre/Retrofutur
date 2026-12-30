@@ -53,6 +53,15 @@
             </intent-filter>
         </service>
 
+        <!-- Remembers the morning alarm once it rang: the gauge of the day starts there -->
+        <receiver
+            android:name=".wake.NextAlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.app.action.NEXT_ALARM_CLOCK_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

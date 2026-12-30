@@ -1,6 +1,5 @@
 package com.example.retrofutur.ui
 
-import android.app.AlarmManager
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
@@ -41,6 +40,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.example.retrofutur.wake.WakeDay
+import com.example.retrofutur.wake.WakeStore
 import java.time.ZonedDateTime
 
 /** Screens drawn over the two pages. */
@@ -93,12 +94,13 @@ fun LauncherScreen(navigation: LauncherNavigation, hasNotificationAccess: Boolea
 
     // Clock and next alarm: updated every minute, only while on screen
     var now by remember { mutableStateOf(ZonedDateTime.now()) }
-    var alarm by remember { mutableStateOf(nextAlarm(context, now)) }
+    val wakeStore = remember { WakeStore(context) }
+    var wake by remember { mutableStateOf(wakeStore.observe()) }
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 now = ZonedDateTime.now()
-                alarm = nextAlarm(context, now)
+                wake = wakeStore.observe()
                 delay(60_000 - System.currentTimeMillis() % 60_000)
             }
         }
@@ -151,7 +153,8 @@ fun LauncherScreen(navigation: LauncherNavigation, hasNotificationAccess: Boolea
                     HomePage(
                         state = HomeState(
                             now = now,
-                            alarm = alarm,
+                            alarm = alarmLabel(wake.pending, now.toInstant().toEpochMilli(), now.zone),
+                            window = WakeDay.window(now.toLocalDateTime(), wake, now.zone),
                             status = rememberStatusLabel(),
                             unreadEdition = suzetteState == SuzetteEditionState.UNREAD,
                             alerts = NotificationAlertsStore.activeAlerts.value,
@@ -215,11 +218,6 @@ fun LauncherScreen(navigation: LauncherNavigation, hasNotificationAccess: Boolea
             )
         }
     }
-}
-
-private fun nextAlarm(context: Context, now: ZonedDateTime): String {
-    val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-    return alarmLabel(manager.nextAlarmClock?.triggerTime, now.toInstant().toEpochMilli(), now.zone)
 }
 
 private fun clipboardText(context: Context): String {
