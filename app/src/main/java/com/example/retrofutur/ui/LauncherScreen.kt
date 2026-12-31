@@ -95,12 +95,12 @@ fun LauncherScreen(navigation: LauncherNavigation, hasNotificationAccess: Boolea
     // Clock and next alarm: updated every minute, only while on screen
     var now by remember { mutableStateOf(ZonedDateTime.now()) }
     val wakeStore = remember { WakeStore(context) }
-    var wake by remember { mutableStateOf(wakeStore.observe()) }
+    var wake by remember { mutableStateOf(wakeStore.load()) }
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 now = ZonedDateTime.now()
-                wake = wakeStore.observe()
+                wake = withContext(Dispatchers.IO) { wakeStore.observe() }
                 delay(60_000 - System.currentTimeMillis() % 60_000)
             }
         }

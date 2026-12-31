@@ -9,6 +9,8 @@
         <package android:name="com.vsct.vsc.mobile.horaireetresa.android" />
         <!-- The Suzette Time: edition state provider + launch intent (F24) -->
         <package android:name="com.example.thesuzettetime" />
+        <!-- Gargouille: time of the next wake-up (R-35) -->
+        <package android:name="com.example.suzettereveil" />
         <!-- App drawer, messages (app names) and camera: every app that has a launcher icon -->
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -18,6 +20,8 @@
 
     <!-- Read-only state of the daily edition of The Suzette Time (envelope on the home page) -->
     <uses-permission android:name="com.example.thesuzettetime.permission.READ_EDITION" />
+    <!-- Time of the next wake-up of Gargouille: when it rings on the speaker, Android knows no alarm -->
+    <uses-permission android:name="com.example.suzettereveil.permission.READ_WAKE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Lock screen wallpaper (off until turned on in the settings) -->

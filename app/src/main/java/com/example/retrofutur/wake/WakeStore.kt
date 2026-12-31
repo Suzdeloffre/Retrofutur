@@ -4,16 +4,28 @@ import android.app.AlarmManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import java.time.LocalDateTime
 import java.time.ZoneId
+import kotlin.concurrent.thread
 
 /** Remembers the morning alarms, in private preferences. */
 class WakeStore(context: Context) {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("wake", Context.MODE_PRIVATE)
 
-    /** Trigger time of the next alarm of the phone, whatever app set it. */
-    fun nextAlarm(): Long? = (app.getSystemService(Context.ALARM_SERVICE) as AlarmManager).nextAlarmClock?.triggerTime
+    /** The next alarm: the one of the phone, whatever app set it, or the one of Gargouille if it comes first. */
+    fun nextAlarm(): Long? {
+        val phone = (app.getSystemService(Context.ALARM_SERVICE) as AlarmManager).nextAlarmClock?.triggerTime
+        return listOfNotNull(phone, gargouilleWake()).minOrNull()
+    }
+
+    /** Gargouille may ring on the speaker, which Android does not know. Null when it is missing or refuses. */
+    private fun gargouilleWake(): Long? = runCatching {
+        app.contentResolver.query(Uri.parse(GARGOUILLE_URI), null, null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getLong(c.getColumnIndexOrThrow("prochain")).takeIf { it > 0 } else null
+        }
+    }.getOrNull()
 
     fun load() = WakeMemory(
         pending = prefs.getLong(PENDING, 0).takeIf { it > 0 },
@@ -22,7 +34,8 @@ class WakeStore(context: Context) {
             .associateBy { it.toLocalDate() }
     )
 
-    /** Reads the next alarm and keeps what it teaches. */
+    /** Reads the next alarm and keeps what it teaches. Asks another app: not on the main thread. */
+    @Synchronized
     fun observe(nowMillis: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): WakeMemory {
         val before = load()
         val after = WakeDay.observe(before, nowMillis, nextAlarm(), zone)
@@ -36,6 +49,7 @@ class WakeStore(context: Context) {
     }
 
     private companion object {
+        const val GARGOUILLE_URI = "content://com.example.suzettereveil.provider/prochain"
         const val PENDING = "pending"
         const val WAKES = "wakes"
     }
@@ -44,6 +58,8 @@ class WakeStore(context: Context) {
 /** The next alarm changed (set, removed, or it just rang), even when the home screen is not shown. */
 class NextAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED) WakeStore(context).observe()
+        if (intent.action != AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED) return
+        val pending = goAsync()
+        thread { try { WakeStore(context).observe() } finally { pending.finish() } }
     }
 }
