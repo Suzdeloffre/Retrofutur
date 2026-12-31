@@ -14,10 +14,10 @@ class WakeStore(context: Context) {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("wake", Context.MODE_PRIVATE)
 
-    /** The next alarm: the one of the phone, whatever app set it, or the one of Gargouille if it comes first. */
-    fun nextAlarm(): Long? {
+    /** The next alarm among the one of the phone, whatever app set it, and the one of Gargouille. */
+    fun nextAlarm(zone: ZoneId = ZoneId.systemDefault()): Long? {
         val phone = (app.getSystemService(Context.ALARM_SERVICE) as AlarmManager).nextAlarmClock?.triggerTime
-        return listOfNotNull(phone, gargouilleWake()).minOrNull()
+        return WakeDay.choose(listOfNotNull(phone, gargouilleWake()), zone)
     }
 
     /** Gargouille may ring on the speaker, which Android does not know. Null when it is missing or refuses. */
@@ -38,7 +38,7 @@ class WakeStore(context: Context) {
     @Synchronized
     fun observe(nowMillis: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): WakeMemory {
         val before = load()
-        val after = WakeDay.observe(before, nowMillis, nextAlarm(), zone)
+        val after = WakeDay.observe(before, nowMillis, nextAlarm(zone), zone)
         if (after != before) {
             prefs.edit()
                 .putLong(PENDING, after.pending ?: 0)

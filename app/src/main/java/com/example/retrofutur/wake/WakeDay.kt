@@ -32,6 +32,10 @@ object WakeDay {
     /** Naps and afternoon reminders are not wake-ups. */
     private fun isMorning(at: LocalDateTime) = at.hour in 4..11
 
+    /** The alarm to show: the first one of a morning, so that a reminder this evening does not hide it. */
+    fun choose(alarms: List<Long>, zone: ZoneId): Long? =
+        alarms.filter { isMorning(local(it, zone)) }.minOrNull() ?: alarms.minOrNull()
+
     /** To call each time the next alarm is read. An alarm removed before it rang is forgotten. */
     fun observe(memory: WakeMemory, nowMillis: Long, nextMillis: Long?, zone: ZoneId): WakeMemory {
         val today = local(nowMillis, zone).toLocalDate()

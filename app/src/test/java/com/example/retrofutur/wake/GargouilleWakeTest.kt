@@ -77,18 +77,30 @@ class GargouilleWakeTest {
         val app = gargouille()
         phoneAlarm(at(5, 7))
         app.next = ms(at(5, 8))
-        assertEquals(ms(at(5, 7)), store.nextAlarm())
+        assertEquals(ms(at(5, 7)), store.nextAlarm(zone))
         app.next = ms(at(5, 6))
-        assertEquals(ms(at(5, 6)), store.nextAlarm())
+        assertEquals(ms(at(5, 6)), store.nextAlarm(zone))
+    }
+
+    @Test
+    fun A35_anEveningAlarmDoesNotHideTheMorningOne() {
+        val app = gargouille()
+        phoneAlarm(at(4, 19))
+        app.next = ms(at(5, 8))
+        val wake = store.observe(ms(at(4, 16)), zone)
+        assertEquals(ms(at(5, 8)), wake.pending)
+        assertEquals(at(5, 0), WakeDay.window(at(4, 16), wake, zone).end)
+        app.next = null
+        assertEquals(ms(at(4, 19)), store.nextAlarm(zone)) // alone, it is shown
     }
 
     @Test
     fun A35_gargouilleOffMissingOrRefusing() {
-        assertNull(store.nextAlarm()) // not installed
+        assertNull(store.nextAlarm(zone)) // not installed
         val app = gargouille()
-        assertNull(store.nextAlarm()) // off
+        assertNull(store.nextAlarm(zone)) // off
         phoneAlarm(at(5, 7))
         app.refuses = true
-        assertEquals(ms(at(5, 7)), store.nextAlarm())
+        assertEquals(ms(at(5, 7)), store.nextAlarm(zone))
     }
 }
